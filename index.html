@@ -20,11 +20,24 @@ const SUPABASE_URL = "https://zdnaphtdzfmoxhptnqyd.supabase.co";
 // ⚠️ Supabase > Settings > API > "anon public" kalitini shu yerga qo'y:
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpkbmFwaHRkemZtb3hocHRucXlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIxNDM4MzgsImV4cCI6MjA5NzcxOTgzOH0.AQITLZJf4-txQDeW7Myn-LvEBaqSMZS5pSdHOYzhgf0";
 // ⚠️ Appga kirish paroli (o'zgartir):
-const APP_PASSWORD = "market2026";
+const APP_PASSWORD = "market2024";
 
 const HDR = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json" };
 const sb = {
-  select: async (t) => { const r = await fetch(SUPABASE_URL+"/rest/v1/"+t+"?select=*",{headers:HDR}); if(!r.ok) throw new Error(await r.text()); return r.json(); },
+  select: async (t) => {
+    let all = []; let from = 0; const pageSize = 1000;
+    while (true) {
+      const r = await fetch(SUPABASE_URL+"/rest/v1/"+t+"?select=*", {
+        headers: Object.assign({}, HDR, { Range: from+"-"+(from+pageSize-1) })
+      });
+      if(!r.ok) throw new Error(await r.text());
+      const page = await r.json();
+      all = all.concat(page);
+      if (page.length < pageSize) break;
+      from += pageSize;
+    }
+    return all;
+  },
   insert: async (t,row) => { const r = await fetch(SUPABASE_URL+"/rest/v1/"+t,{method:"POST",headers:Object.assign({},HDR,{Prefer:"return=minimal"}),body:JSON.stringify(row)}); if(!r.ok) throw new Error(await r.text()); },
   update: async (t,id,p) => { const r = await fetch(SUPABASE_URL+"/rest/v1/"+t+"?id=eq."+id,{method:"PATCH",headers:Object.assign({},HDR,{Prefer:"return=minimal"}),body:JSON.stringify(p)}); if(!r.ok) throw new Error(await r.text()); },
 };
