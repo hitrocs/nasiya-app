@@ -2,8 +2,8 @@
 <html lang="uz">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>Mini Market</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smart Market</title>
 <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
@@ -16,45 +16,117 @@ const { useState, useEffect, useMemo, useRef, createElement } = React;
 const h = createElement;
 
 // ===== Supabase config =====
-const SUPABASE_URL = "https://zdnaphtdzfmoxhptnqyd.supabase.co";
+const SUPABASE_URL = "https://cmzbranqjvftftqayqbh.supabase.co";
 // ⚠️ Supabase > Settings > API > "anon public" kalitini shu yerga qo'y:
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpkbmFwaHRkemZtb3hocHRucXlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIxNDM4MzgsImV4cCI6MjA5NzcxOTgzOH0.AQITLZJf4-txQDeW7Myn-LvEBaqSMZS5pSdHOYzhgf0";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtemJyYW5xanZmdGZ0cWF5cWJoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4OTQwNzEsImV4cCI6MjEwNTQ3MDA3MX0.9eobevYxhe4ZkKcINqVdHGClQ6WOtZ63eqSPtQc0gao";
 // ⚠️ Appga kirish paroli (o'zgartir):
 const APP_PASSWORD = "market2024";
 
+// Existing schema is preserved. No background polling or automatic write retries.
 const HDR = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json" };
+const COLUMNS = {
+  customers: "id,name,phone,note", partners: "id,name,phone",
+  customer_txns: "id,customer_id,type,amount,note,date,deleted",
+  partner_txns: "id,partner_id,type,amount,note,date,deleted",
+  cash_entries: "id,type,amount,note,date,deleted"
+};
+const tableCache = new Map();
+const dirtyTables = new Set();
+let loadPromise = null;
+let blockedUntil = 0;
+function errorText(e) { return e && e.message ? e.message : "Noma’lum xatolik"; }
+async function request(table, query, options = {}) {
+  if (!COLUMNS[table]) throw new Error("Noma’lum jadval");
+  if (Date.now() < blockedUntil) throw new Error("Trafik limiti tugagan. Supabase cheklovini bartaraf etib, bir daqiqadan keyin qayta urining.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(SUPABASE_URL + "/rest/v1/" + table + "?" + query,
+      {...options, headers: {...HDR, ...options.headers}, signal: controller.signal});
+    const raw = await response.text();
+    let data; try { data = raw ? JSON.parse(raw) : null; } catch (_) { data = null; }
+    if (!response.ok) {
+      if (/exceed_egress_quota/i.test(raw)) {
+        blockedUntil = Date.now() + 60000;
+        throw new Error("Supabase trafik limiti tugagan. Loyiha egasi tarif yoki Spend Cap sozlamalarini tekshirishi kerak. Kodni qayta ochish limitni tiklamaydi.");
+      }
+      throw new Error((data && data.message) || "Server xatosi (" + response.status + ")");
+    }
+    return data;
+  } catch (e) {
+    if (e.name === "AbortError" || e instanceof TypeError)
+      throw new Error(options.method ? "Javob olinmadi. Amal saqlangan bo‘lishi mumkin: qayta kiritishdan oldin Yangilash tugmasini bosib tarixni tekshiring." : "Ulanish amalga oshmadi. Internetni tekshirib, qayta urining.");
+    throw e;
+  } finally { clearTimeout(timer); }
+}
 const sb = {
-  select: async (t) => {
-    let all = []; let from = 0; const pageSize = 1000;
+  select: async (table) => {
+    const all = [];
+    let cursor = null;
+    // Keyset pagination also works when the server caps pages below 1000 rows.
     while (true) {
-      const r = await fetch(SUPABASE_URL+"/rest/v1/"+t+"?select=*", {
-        headers: Object.assign({}, HDR, { Range: from+"-"+(from+pageSize-1) })
-      });
-      if(!r.ok) throw new Error(await r.text());
-      const page = await r.json();
-      all = all.concat(page);
-      if (page.length < pageSize) break;
-      from += pageSize;
+      const q = new URLSearchParams({select: COLUMNS[table], order: "id.asc", limit: "1000"});
+      if (cursor !== null) q.set("id", "gt." + cursor);
+      const page = await request(table, q.toString());
+      if (!Array.isArray(page)) throw new Error("Server javobi noto‘g‘ri");
+      if (!page.length) break;
+      all.push(...page);
+      const next = page[page.length - 1].id;
+      if (next == null || next === cursor) throw new Error("Sahifalash xatosi");
+      cursor = next;
     }
     return all;
   },
-  insert: async (t,row) => { const r = await fetch(SUPABASE_URL+"/rest/v1/"+t,{method:"POST",headers:Object.assign({},HDR,{Prefer:"return=minimal"}),body:JSON.stringify(row)}); if(!r.ok) throw new Error(await r.text()); },
-  update: async (t,id,p) => { const r = await fetch(SUPABASE_URL+"/rest/v1/"+t+"?id=eq."+id,{method:"PATCH",headers:Object.assign({},HDR,{Prefer:"return=minimal"}),body:JSON.stringify(p)}); if(!r.ok) throw new Error(await r.text()); },
+  insert: async (table, row) => {
+    if (Object.hasOwn(row, "amount") && (!Number.isSafeInteger(row.amount) || row.amount <= 0))
+      throw new Error("Summa musbat va xavfsiz butun son bo‘lishi kerak");
+    dirtyTables.add(table);
+    await request(table, "", {method: "POST", headers: {Prefer: "return=minimal"}, body: JSON.stringify(row)});
+  },
+  update: async (table, id, patch) => {
+    dirtyTables.add(table);
+    const rows = await request(table, new URLSearchParams({id: "eq." + id, select: "id"}).toString(),
+      {method: "PATCH", headers: {Prefer: "return=representation"}, body: JSON.stringify(patch)});
+    if (!Array.isArray(rows) || rows.length !== 1) throw new Error("Yozuv yangilanmadi. Ruxsat yoki yozuv mavjudligini tekshiring.");
+  }
 };
-async function fetchDB(){
-  const res = await Promise.all([sb.select("customers"),sb.select("partners"),sb.select("customer_txns"),sb.select("partner_txns"),sb.select("cash_entries")]);
-  const [customers,partners,cT,pT,cash] = res;
-  const mt = (t)=>({id:t.id,type:t.type,amount:t.amount,note:t.note,date:t.date,deleted:!!t.deleted});
-  return {
-    customers: customers.map(c=>Object.assign({},c,{txns:cT.filter(t=>t.customer_id===c.id).map(mt)})),
-    partners: partners.map(p=>Object.assign({},p,{txns:pT.filter(t=>t.partner_id===p.id).map(mt)})),
-    cash: cash.map(e=>({id:e.id,type:e.type,amount:e.amount,note:e.note,date:e.date,deleted:!!e.deleted})),
+function assembleDB() {
+  const group = (rows, key) => {
+    const groups = new Map();
+    for (const row of rows) {
+      const txn = {...row, amount: Number(row.amount), deleted: !!row.deleted};
+      if (!Number.isFinite(txn.amount)) throw new Error("Bazadagi summa noto‘g‘ri");
+      if (!groups.has(row[key])) groups.set(row[key], []);
+      groups.get(row[key]).push(txn);
+    }
+    return groups;
   };
+  const ct = group(tableCache.get("customer_txns"), "customer_id");
+  const pt = group(tableCache.get("partner_txns"), "partner_id");
+  return {
+    customers: tableCache.get("customers").map(c => ({...c, txns: ct.get(c.id) || []})),
+    partners: tableCache.get("partners").map(p => ({...p, txns: pt.get(p.id) || []})),
+    cash: tableCache.get("cash_entries").map(e => ({...e, amount: Number(e.amount), deleted: !!e.deleted}))
+  };
+}
+function fetchDB(force = false) {
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    // Sequential requests stop immediately when a project is restricted.
+    const updates = new Map();
+    for (const table of Object.keys(COLUMNS)) {
+      if (force || !tableCache.has(table) || dirtyTables.has(table)) updates.set(table, await sb.select(table));
+    }
+    for (const [table, rows] of updates) { tableCache.set(table, rows); dirtyTables.delete(table); }
+    return assembleDB();
+  })().finally(() => { loadPromise = null; });
+  return loadPromise;
 }
 
 // ===== Utils =====
 const uid = ()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const fmt = (n)=>(n||0).toLocaleString("ru-RU");
+const numberFormat = new Intl.NumberFormat("ru-RU");
+const fmt = (n)=>numberFormat.format(Number(n)||0);
 const signed = (n)=>(n>0?"+":n<0?"−":"")+fmt(Math.abs(n));
 const balColor = (n)=>(n>0?"text-emerald-500":n<0?"text-rose-500":"text-gray-400");
 const now = ()=>new Date().toISOString();
@@ -70,7 +142,7 @@ let toastFn = null;
 function notify(msg, ok){ if(toastFn) toastFn(msg, ok!==false); }
 function Toast(){
   const [t,setT]=useState(null); const timer=useRef(null);
-  useEffect(()=>{ toastFn=(msg,ok)=>{ setT({msg,ok}); if(timer.current)clearTimeout(timer.current); timer.current=setTimeout(()=>setT(null),3000); }; return ()=>{toastFn=null;}; },[]);
+  useEffect(()=>{ toastFn=(msg,ok)=>{ setT({msg,ok}); if(timer.current)clearTimeout(timer.current); timer.current=setTimeout(()=>setT(null),3000); }; return ()=>{toastFn=null;clearTimeout(timer.current);}; },[]);
   if(!t) return null;
   return h("div",{className:"fixed top-4 left-1/2 -translate-x-1/2 z-[60] w-[90%] max-w-sm",onClick:()=>setT(null)},
     h("div",{className:"flex items-center justify-between gap-3 px-4 py-3 rounded-xl shadow-lg text-white "+(t.ok?"bg-emerald-600":"bg-rose-600")},
@@ -158,17 +230,35 @@ function CustomerPicker(props){
 function App(){
   const [authed,setAuthed]=useState(()=>{ try{return localStorage.getItem("mm_auth")==="ok";}catch(e){return false;} });
   const [db,setDb]=useState(null); const [tab,setTab]=useState("home"); const [view,setView]=useState({page:null,id:null});
-  const [status,setStatus]=useState("loading"); const [errMsg,setErrMsg]=useState(""); const pollRef=useRef(null);
-  const reload=async()=>{try{const d=await fetchDB();setDb(d);setStatus("online");}catch(e){setStatus("error");setErrMsg(String(e.message||e));}};
-  useEffect(()=>{ if(!authed)return; reload();pollRef.current=setInterval(reload,4000);return()=>clearInterval(pollRef.current); },[authed]);
-  const run=async(fn,okMsg)=>{try{await fn();await reload();if(okMsg)notify(okMsg,true);}catch(e){setStatus("error");setErrMsg(String(e.message||e));notify("Xatolik: "+(e.message||e),false);}};
+  const [status,setStatus]=useState("loading"); const [errMsg,setErrMsg]=useState("");
+  const [busy,setBusy]=useState(false); const busyRef=useRef(false);
+  const [lastSync,setLastSync]=useState(null);
+  const reload=async(force=true)=>{
+    try { const d=await fetchDB(force); setDb(d);setStatus("online");setErrMsg("");setLastSync(new Date());return true; }
+    catch(e){setStatus("error");setErrMsg(errorText(e));return false;}
+  };
+  const refresh=async()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);try{await reload(true);}finally{busyRef.current=false;setBusy(false);}};
+  useEffect(()=>{if(authed)refresh();},[authed]);
+  const run=async(fn,okMsg)=>{
+    if(busyRef.current)return false;
+    if(status!=="online"){notify("Avval Yangilash tugmasi bilan ulanishni tiklang.",false);return false;}
+    busyRef.current=true;setBusy(true);
+    try{
+      await fn();
+      const synced=await reload(false);
+      if(synced){if(okMsg)notify(okMsg,true);}
+      else notify("Amal saqlandi, lekin ro‘yxat yangilanmadi. Qayta kiritmang; Yangilashni bosing.",false);
+      return true;
+    }catch(e){setStatus("error");setErrMsg(errorText(e));notify(errorText(e),false);return false;}
+    finally{busyRef.current=false;setBusy(false);}
+  };
   if(!authed) return h(Login,{onOk:()=>setAuthed(true)});
   if(status==="loading"&&!db) return h("div",{className:"p-8 text-center text-gray-400"},"Yuklanmoqda...");
   if(status==="error"&&!db) return h("div",{className:"p-8 text-center"},
     h("div",{className:"text-rose-400 mb-3 flex justify-center"},IcWifiOff(40)),
     h("div",{className:"text-gray-700 font-medium mb-2"},"Bazaga ulanib bo'lmadi"),
     h("div",{className:"text-xs text-gray-400 mb-4 break-all"},errMsg),
-    h("button",{onClick:reload,className:"bg-emerald-500 text-white px-5 py-2 rounded-xl"},"Qayta urinish"));
+    h("button",{onClick:refresh,disabled:busy,className:"bg-emerald-500 text-white px-5 py-2 rounded-xl"},"Qayta urinish"));
   const nav=[["home",IcHome,"Bosh sahifa"],["customers",IcUsers,"Mijozlar"],["cash",IcCash,"Chiqimlar"],["partners",IcBuild,"Hamkorlar"]];
   const goCustomer=(id)=>setView({page:"customer",id}); const goPartner=(id)=>setView({page:"partner",id}); const backList=()=>setView({page:null});
   let page;
@@ -178,6 +268,13 @@ function App(){
   else if(tab==="partners") page=view.page==="partner"?h(PartnerDetail,{db,run,id:view.id,back:backList}):h(PartnersPage,{db,run,open:goPartner});
   return h("div",{className:"max-w-md mx-auto min-h-screen bg-gray-50 flex flex-col"},
     h(Toast),
+    h("div",{className:"px-4 py-2 bg-white border-b text-xs text-gray-600"},
+      h("div",{className:"flex justify-between items-center gap-2"},
+        h("span",null,lastSync?"Oxirgi yangilanish: "+lastSync.toLocaleTimeString("uz-UZ"):"Ma’lumot yuklanmoqda"),
+        h("button",{onClick:refresh,disabled:busy,className:"px-3 py-2 rounded-lg bg-emerald-100 text-emerald-800 disabled:opacity-50"},busy?"Kutilmoqda…":"Yangilash")),
+      h("p",{className:"mt-1"},""),
+      errMsg && h("p",{role:"alert",className:"mt-2 text-rose-600"},errMsg)),
+    busy && h("div",{className:"fixed inset-0 z-[70] bg-white/60 flex items-center justify-center",role:"status","aria-live":"polite"},"Kutilmoqda…"),
     h("div",{className:"flex-1 overflow-y-auto pb-20"},page),
     h("nav",{className:"fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t flex"},
       nav.map(n=>h("button",{key:n[0],onClick:()=>{setTab(n[0]);setView({page:null});},className:"flex-1 flex flex-col items-center py-2 text-xs "+(tab===n[0]?"text-emerald-600":"text-gray-400")},n[1](20),h("span",{className:"mt-0.5"},n[2])))));
@@ -204,7 +301,7 @@ function HomePage(props){
   const tdD=all.filter(t=>t.type==="debt"&&isSameDay(t.date,now())); const tdP=all.filter(t=>t.type==="pay"&&isSameDay(t.date,now()));
   const inR=(iso)=>{const d=new Date(iso),n=new Date();
     if(filter==="today")return isSameDay(iso,now());
-    if(filter==="week")return(n-d)/864e5<=7;
+    if(filter==="week")return d<=n&&(n-d)/864e5<=7;
     if(filter==="month")return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();
     if(filter==="custom"){if(!cr.from)return false;const f=new Date(cr.from);f.setHours(0,0,0,0);const t=cr.to?new Date(cr.to):new Date(cr.from);t.setHours(23,59,59,999);return d>=f&&d<=t;}
     return true;};
@@ -216,7 +313,7 @@ function HomePage(props){
     h("div",{className:"flex items-center justify-between mb-4"},
       h("h1",{className:"text-xl font-bold text-gray-800"},"Bosh sahifa"),
       h("div",{className:"flex items-center gap-2"},
-        h("div",{className:"flex items-center gap-1 text-xs px-2 py-1 rounded-full "+(status==="online"?"bg-emerald-50 text-emerald-600":"bg-rose-50 text-rose-500")},status==="online"?IcWifi(13):IcWifiOff(13),status==="online"?"Sinxron":"Ulanmoqda"),
+        h("div",{className:"flex items-center gap-1 text-xs px-2 py-1 rounded-full "+(status==="online"?"bg-emerald-50 text-emerald-600":"bg-rose-50 text-rose-500")},status==="online"?IcWifi(13):IcWifiOff(13),status==="online"?"Yuklangan":"Yangilanmagan"),
         h("button",{onClick:()=>{try{localStorage.removeItem("mm_auth");}catch(e){} location.reload();},className:"text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500"},"Chiqish"))),
     h("div",{className:"bg-gradient-to-br from-rose-500 to-pink-600 rounded-2xl p-5 text-white mb-3"},
       h("div",{className:"flex items-center justify-between"},h("div",{className:"text-rose-100 text-sm"},"Umumiy nasiya (qarzdorlar)"),h("div",{className:"bg-white/20 rounded-full px-2.5 py-0.5 text-xs"},debtors.length+" ta")),
@@ -267,13 +364,13 @@ function TxnModal(props){
     h("p",{className:"text-gray-600 mb-2"},"Qarz: ",h("b",null,fmt(op.debt)),", to'lov: ",h("b",null,fmt(op.amt)),"."),
     h("p",{className:"text-gray-600 mb-4"},"Ortiqcha ",h("b",{className:"text-emerald-600"},fmt(op.surplus))," so'mni haqdor (+) qilaylikmi?"),
     h("div",{className:"grid grid-cols-2 gap-3"},
-      h("button",{onPointerUp:()=>{run(()=>doSave(op.debt),okMsg);setOp(null);onClose();},className:"py-3 rounded-xl border text-gray-600 text-sm font-medium"},"Yo'q, qarzni yop"),
-      h("button",{onPointerUp:()=>{run(()=>doSave(op.amt),okMsg);setOp(null);onClose();},className:"py-3 rounded-xl bg-emerald-500 text-white text-sm font-semibold"},"Ha, haqdor qil")));
+      h("button",{onClick:()=>{run(()=>doSave(op.debt),okMsg);setOp(null);onClose();},className:"py-3 rounded-xl border text-gray-600 text-sm font-medium"},"Yo'q, qarzni yop"),
+      h("button",{onClick:()=>{run(()=>doSave(op.amt),okMsg);setOp(null);onClose();},className:"py-3 rounded-xl bg-emerald-500 text-white text-sm font-semibold"},"Ha, haqdor qil")));
   return h(Modal,{title:type==="debt"?"Nasiya qo'shish":"To'lov qilish",onClose:onClose},
     h(Field,{label:"Mijoz"},h(CustomerPicker,{db:db,value:fresh,onPick:setPicked})),
     h(Field,{label:type==="debt"?"Nasiya summasi":"To'lov summasi"},h("input",{className:inputCls,inputMode:"numeric",placeholder:"0",value:amount?fmt(parseInt(amount.replace(/\D/g,""))||""):"",onChange:(e)=>setAmount(e.target.value)})),
     h(Field,{label:"Izoh"},h("input",{className:inputCls,value:note,onChange:(e)=>setNote(e.target.value),placeholder:"ixtiyoriy"})),
-    h("button",{onPointerUp:submit,className:"w-full py-3 rounded-xl text-white font-semibold "+(type==="debt"?"bg-rose-500":"bg-emerald-500")},"Saqlash"));
+    h("button",{onClick:submit,className:"w-full py-3 rounded-xl text-white font-semibold "+(type==="debt"?"bg-rose-500":"bg-emerald-500")},"Saqlash"));
 }
 
 // ===== CUSTOMERS =====
@@ -360,7 +457,7 @@ function CashPage(props){
   const todayOut=live.filter(e=>e.type==="out"&&isSameDay(e.date,now())).reduce((s,e)=>s+e.amount,0);
   const inR=(iso)=>{const d=new Date(iso),n=new Date();
     if(filter==="today")return isSameDay(iso,now());
-    if(filter==="week")return(n-d)/864e5<=7;
+    if(filter==="week")return d<=n&&(n-d)/864e5<=7;
     if(filter==="month")return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();
     if(filter==="custom"){if(!cr.from)return false;const f=new Date(cr.from);f.setHours(0,0,0,0);const t=cr.to?new Date(cr.to):new Date(cr.from);t.setHours(23,59,59,999);return d>=f&&d<=t;}
     return true;};
@@ -374,7 +471,7 @@ function CashPage(props){
   return h("div",{className:"p-4"},
     h("h1",{className:"text-xl font-bold text-gray-800 mb-4"},"Chiqimlar / Kassa"),
     h("div",{className:"bg-gradient-to-br from-teal-500 to-emerald-600 rounded-2xl p-5 text-white mb-3"},
-      h("div",{className:"text-teal-100 text-sm"},"Bugungi savdo (kirim + chiqim)"),
+      h("div",{className:"text-teal-100 text-sm"},"Bugungi pul aylanmasi (kirim + chiqim)"),
       h("div",{className:"text-3xl font-bold mt-1"},fmt(todayIn+todayOut)+" ",h("span",{className:"text-lg font-normal"},"so'm"))),
     h("div",{className:"grid grid-cols-2 gap-3 mb-4"},
       h("div",{className:"bg-white rounded-2xl p-4 border"},h("span",{className:"text-emerald-500 text-sm"},"Bugungi kirim"),h("div",{className:"text-xl font-bold text-gray-800 mt-1"},fmt(todayIn))),
