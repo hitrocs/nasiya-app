@@ -1,0 +1,126 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { assertSession } from "@/lib/auth";
+import { db, dbError } from "@/lib/supabase";
+import { formatPhone, isValidPhone, parseAmount } from "@/lib/format";
+import { getCustomer } from "@/lib/queries";
+import { notifyCustomer, outcomeText } from "@/lib/notify";
+import type { NotifyOutcome } from "@/lib/types";
+
+const schema = z
+  .object({
+    txnId: z.string().min(8).max(64),
+    type: z.enum(["debt", "pay"]),
+    amount: z.number().int().positive().max(1_000_000_000_000),
+    note: z.string().trim().max(200).optional(),
+    notify: z.boolean(),
+    overpay: z.enum(["surplus", "cap"]).optional(),
+    customerId: z.string().min(1).max(64).optional(),
+    newCustomer: z.object({ name: z.string().trim().min(2).max(80), phone: z.string() }).optional(),
+    phone: z.string().optional(), // telefoni yo'q mavjud mijoz uchun
+  })
+  .refine((v) => v.customerId || v.newCustomer, "Mijoz tanlanmagan");
+
+export type TxnInput = z.input<typeof schema>;
+
+export type SaveTxnResult =
+  | { ok: true; message: string; notify?: NotifyOutcome; customerId: string }
+  | { ok: false; error: string; field?: "phone" | "name" | "amount" }
+  | { ok: false; needsOverpayChoice: true; debt: number; surplus: number; amount: number };
+
+export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
+  await assertSession();
+  const p = schema.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const v = p.data;
+  if (!parseAmount(v.amount)) return { ok: false, error: "Summa noto'g'ri", field: "amount" };
+
+  // 1) Mijozni aniqlaymiz (yoki yangisini yaratamiz). Telefon raqami majburiy.
+  let customerId = v.customerId;
+  if (!customerId && v.newCustomer) {
+    if (!isValidPhone(v.newCustomer.phone)) {
+      return { ok: false, error: "Yangi mijoz uchun telefon raqami majburiy (+998 XX XXX XX XX)", field: "phone" };
+    }
+    customerId = crypto.randomUUID();
+    const { error } = await db()
+      .from("customers")
+      .insert({ id: customerId, name: v.newCustomer.name, phone: formatPhone(v.newCustomer.phone), note: "" });
+    if (error) return { ok: false, error: dbError(error).message };
+  }
+
+  let customer = await getCustomer(customerId!);
+  if (!customer) return { ok: false, error: "Mijoz topilmadi" };
+
+  if (!isValidPhone(customer.phone)) {
+    if (!v.phone || !isValidPhone(v.phone)) {
+      return {
+        ok: false,
+        error: "Bu mijozning telefon raqami kiritilmagan. Nasiya yoki to'lovni saqlash uchun raqamni kiriting.",
+        field: "phone",
+      };
+    }
+    const { error } = await db().from("customers").update({ phone: formatPhone(v.phone) }).eq("id", customer.id);
+    if (error) return { ok: false, error: dbError(error).message };
+    customer = { ...customer, phone: formatPhone(v.phone) };
+  }
+
+  // 2) To'lov qarzdan oshsa, tanlov so'raymiz
+  let amount = v.amount;
+  if (v.type === "pay") {
+    const debt = Math.max(0, -customer.balance);
+    if (amount > debt) {
+      if (!v.overpay) return { ok: false, needsOverpayChoice: true, debt, surplus: amount - debt, amount };
+      if (v.overpay === "cap") {
+        if (debt === 0) return { ok: false, error: "Mijozning qarzi yo'q", field: "amount" };
+        amount = debt;
+      }
+    }
+  }
+
+  // 3) Saqlash. txnId bir xil bo'lsa ikki marta yozilmaydi (qayta bosish himoyasi).
+  const date = new Date().toISOString();
+  const { data: ins, error: insErr } = await db()
+    .from("customer_txns")
+    .upsert(
+      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false },
+      { onConflict: "id", ignoreDuplicates: true },
+    )
+    .select("id");
+  if (insErr) return { ok: false, error: dbError(insErr).message };
+  revalidatePath("/", "layout");
+  const base = v.type === "debt" ? "Nasiya qo'shildi." : "To'lov qabul qilindi.";
+  if (!ins?.length) return { ok: true, message: "Bu amal allaqachon saqlangan.", customerId: customer.id };
+
+  // 4) Xabarnoma (xato bo'lsa ham amal saqlangan bo'lib qoladi)
+  let outcome: NotifyOutcome | undefined;
+  if (v.notify) {
+    try {
+      const fresh = await getCustomer(customer.id);
+      outcome = await notifyCustomer({
+        customer: { id: customer.id, name: customer.name, phone: customer.phone, tg_chat_id: fresh?.tg_chat_id ?? customer.tg_chat_id },
+        txnId: v.txnId,
+        type: v.type,
+        amount,
+        note: v.note,
+        date,
+        balanceAfter: fresh?.balance ?? customer.balance + (v.type === "debt" ? -amount : amount),
+      });
+    } catch (e) {
+      outcome = { channel: "none", status: "failed", detail: e instanceof Error ? e.message : "xatolik" };
+    }
+  } else {
+    outcome = { channel: "none", status: "off" };
+  }
+  return { ok: true, message: base + outcomeText(outcome), notify: outcome, customerId: customer.id };
+}
+
+export async function deleteCustomerTxn(txnId: string): Promise<{ ok: boolean; message: string }> {
+  await assertSession();
+  const { data, error } = await db().from("customer_txns").update({ deleted: true }).eq("id", txnId).select("id");
+  if (error) return { ok: false, message: dbError(error).message };
+  if (!data?.length) return { ok: false, message: "Amal topilmadi" };
+  revalidatePath("/", "layout");
+  return { ok: true, message: "O'chirildi" };
+}
