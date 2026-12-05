@@ -130,7 +130,9 @@ export async function sendReportNow(): Promise<Res> {
   try {
     const r = await sendDailyReport();
     if (!r.recipients) return { ok: false, message: "Hisobot uchun Telegram ulanmagan. Avval «Telegramga ulash» ni bosing." };
-    return r.failed ? { ok: false, message: `Yuborildi: ${r.sent}, xato: ${r.failed}` } : { ok: true, message: "Hisobot Telegramga yuborildi" };
+    return r.failed
+      ? { ok: false, message: `Yuborildi: ${r.sent}, xato: ${r.failed}${r.errors[0] ? ` (${r.errors[0]})` : ""}` }
+      : { ok: true, message: `Hisobot yuborildi (${r.sent} ta chatga)` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Yuborilmadi" };
   }

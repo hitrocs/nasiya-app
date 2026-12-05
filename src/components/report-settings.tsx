@@ -8,7 +8,7 @@ import { useToast } from "@/components/toast";
 
 type Res = { ok: boolean; message: string };
 
-export function ReportSettings({ linked, defaultLimit }: { linked: boolean; defaultLimit: number | null }) {
+export function ReportSettings({ linked, group, defaultLimit }: { linked: boolean; group: boolean; defaultLimit: number | null }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [limit, setLimit] = useState(defaultLimit ? String(defaultLimit) : "");
@@ -45,8 +45,9 @@ export function ReportSettings({ linked, defaultLimit }: { linked: boolean; defa
         <p className="mb-3 text-sm text-slate-500">
           Har kuni kechqurun (21:00 atrofida) Telegramga keladi: nasiya, to'lov, kassa, xodimlar, muddati o'tgan qarzlar.
         </p>
-        <div className={`mb-3 rounded-xl px-3 py-2 text-sm ${linked ? "bg-brand-50 text-brand-800" : "bg-accent-50 text-accent-800"}`}>
-          {linked ? "✓ Sizning Telegramingizga ulangan" : "Hali ulanmagan: tugmani bosing va botda «Start» ni bosing"}
+        {group && <div className="mb-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800">✓ Jamoa guruhiga yuboriladi</div>}
+        <div className={`mb-3 rounded-xl px-3 py-2 text-sm ${linked ? "bg-brand-50 text-brand-800" : "bg-slate-50 text-slate-600"}`}>
+          {linked ? "✓ Shaxsiy Telegramingizga ham keladi" : "Shaxsiy Telegramingizga ham kelsin desangiz, «Telegramga ulash» ni bosing"}
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {linked ? (
@@ -58,7 +59,7 @@ export function ReportSettings({ linked, defaultLimit }: { linked: boolean; defa
               <Send size={17} /> Telegramga ulash
             </Button>
           )}
-          <Button tone="ghost" disabled={!linked} loading={busy === "now"} onClick={() => run("now", sendReportNow)}>
+          <Button tone="ghost" disabled={!linked && !group} loading={busy === "now"} onClick={() => run("now", sendReportNow)}>
             Hozir yuborib ko'rish
           </Button>
         </div>

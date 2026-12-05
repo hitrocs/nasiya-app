@@ -55,7 +55,7 @@ export default async function SettingsPage() {
 
       <SellersPanel sellers={sellers} />
       <UsersPanel users={users} />
-      <ReportSettings linked={reportLinked} defaultLimit={defaultLimit} />
+      <ReportSettings linked={reportLinked} group={!!env.reportChatId()} defaultLimit={defaultLimit} />
       <Link href="/qr" className="mb-3 flex items-center gap-3 rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
         <QrCode size={22} className="shrink-0 text-brand" />
         <span className="flex-1">

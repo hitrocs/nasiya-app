@@ -29,6 +29,11 @@ export const env = {
     return v ? `https://${v}` : undefined;
   },
   shopPhone: () => read("SHOP_PHONE"),
+  // Kunlik hisobot yuboriladigan guruh/kanal (masalan -100...). Bot u yerda a'zo bo'lishi kerak.
+  reportChatId: () => {
+    const v = read("REPORT_CHAT_ID");
+    return v && /^-?\d+$/.test(v) ? Number(v) : undefined;
+  },
   shopAddress: () => read("SHOP_ADDRESS"),
   shopHours: () => read("SHOP_HOURS"),
   mzDomain: () => read("MOIZVONKI_DOMAIN"),

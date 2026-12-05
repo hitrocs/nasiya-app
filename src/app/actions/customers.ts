@@ -104,14 +104,14 @@ export async function deleteCustomer(id: string): Promise<CustomerResult> {
   return { ok: true, id, message: "Mijoz o'chirildi" };
 }
 
-// Mijoz statusini qo'lda o'rnatish (faqat admin). null = avtomatik (to'lov intizomiga qarab).
+// Mijoz statusini qo'lda o'rnatish (admin va xodim). null = avtomatik (to'lov intizomiga qarab).
 const statusSchema = z.object({
   status: z.enum(["ishonchli", "oddiy", "nasiya_yoq", "mashennik"]).nullable(),
   note: z.string().trim().max(200).optional(),
 });
 
 export async function setCustomerStatus(id: string, input: z.input<typeof statusSchema>): Promise<CustomerResult> {
-  const user = await assertUser("admin");
+  const user = await assertUser();
   const p = statusSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const { status, note } = p.data;

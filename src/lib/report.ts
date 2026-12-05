@@ -58,8 +58,8 @@ export async function collectDailyReport(now = new Date()): Promise<DailyReportD
   };
 }
 
-// Hisobotni Telegramga ulangan barcha faol adminlarga yuboradi
-export async function sendDailyReport(now = new Date()): Promise<{ sent: number; failed: number; recipients: number }> {
+// Hisobotni guruhga (REPORT_CHAT_ID) va Telegramini ulagan faol adminlarga yuboradi
+export async function sendDailyReport(now = new Date()): Promise<{ sent: number; failed: number; recipients: number; errors: string[] }> {
   const { data: admins, error } = await db()
     .from("app_users")
     .select("id,tg_chat_id")
@@ -67,19 +67,26 @@ export async function sendDailyReport(now = new Date()): Promise<{ sent: number;
     .eq("active", true)
     .not("tg_chat_id", "is", null);
   if (error) throw new Error(error.message);
-  if (!admins?.length) return { sent: 0, failed: 0, recipients: 0 };
+  const chats = new Set<number>((admins ?? []).map((a) => Number(a.tg_chat_id)));
+  const group = env.reportChatId();
+  if (group) chats.add(group);
+  if (!chats.size) return { sent: 0, failed: 0, recipients: 0, errors: [] };
 
   const text = formatDailyReport(await collectDailyReport(now));
   const base = env.appUrl();
   const extra = base ? { reply_markup: { inline_keyboard: [[{ text: "Saytni ochish", url: base }]] } } : {};
   let sent = 0;
   let failed = 0;
-  for (const a of admins) {
-    const r = await tgSend(Number(a.tg_chat_id), text, extra);
+  const errors: string[] = [];
+  for (const chat of chats) {
+    const r = await tgSend(chat, text, extra);
     if (r.ok) sent++;
-    else failed++;
+    else {
+      failed++;
+      if (r.error) errors.push(r.error);
+    }
   }
-  return { sent, failed, recipients: admins.length };
+  return { sent, failed, recipients: chats.size, errors };
 }
 
 // ---------- Admin Telegramini ulash: imzolangan /start kodi ----------

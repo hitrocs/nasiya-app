@@ -53,7 +53,7 @@ export function CustomerActions({
   return (
     <>
       <div className="-m-1 flex items-start">
-        {me.role === "admin" && statusInfo && (
+        {statusInfo && (
           <button
             type="button"
             onClick={() => setDialog("status")}
