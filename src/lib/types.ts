@@ -7,6 +7,7 @@ export interface CustomerRow {
   txn_count: number;
   last_txn: string | null;
   tg_chat_id: number | null;
+  tg_notify: boolean;
 }
 
 export interface CustomerLite {

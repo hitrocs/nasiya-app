@@ -35,3 +35,56 @@ export async function tgCall(method: string, body: Record<string, unknown>): Pro
 export function tgSend(chatId: number, html: string, extra: Record<string, unknown> = {}) {
   return tgCall("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
 }
+
+// Kabinetni ochadigan tugmalar (faqat shaxsiy chatda ishlaydi)
+export function cabinetUrl(): string | null {
+  const base = env.appUrl();
+  return base ? `${base}/kabinet` : null;
+}
+
+export function cabinetInlineButton(text = "🏠 Shaxsiy kabinet") {
+  const url = cabinetUrl();
+  return url ? { reply_markup: { inline_keyboard: [[{ text, web_app: { url } }]] } } : {};
+}
+
+// Botni bir marta sozlash: webhook, menyu tugmasi, buyruqlar, nom va tavsif. Takror chaqirish xavfsiz.
+export async function setupBot(appUrl: string): Promise<{ ok: boolean; steps: string[] }> {
+  const steps: string[] = [];
+  let ok = true;
+  const step = async (label: string, method: string, body: Record<string, unknown>) => {
+    const r = await tgCall(method, body);
+    steps.push(`${r.ok ? "✓" : "✗"} ${label}${r.ok ? "" : ": " + r.error}`);
+    if (!r.ok) ok = false;
+  };
+  const shop = env.shopName();
+  await step("Webhook", "setWebhook", {
+    url: `${appUrl}/api/telegram`,
+    secret_token: env.tgSecret(),
+    allowed_updates: ["message"],
+    drop_pending_updates: true,
+  });
+  await step("Kabinet tugmasi", "setChatMenuButton", {
+    menu_button: { type: "web_app", text: "Kabinet", web_app: { url: `${appUrl}/kabinet` } },
+  });
+  await step("Buyruqlar", "setMyCommands", {
+    commands: [
+      { command: "kabinet", description: "Shaxsiy kabinet" },
+      { command: "qarz", description: "Qarzim qancha" },
+      { command: "tarix", description: "Oxirgi amallar" },
+      { command: "xabarnoma", description: "Xabarnomani yoqish/o'chirish" },
+    ],
+  });
+  await step("Nomi", "setMyName", { name: shop });
+  await step("Qisqa tavsif", "setMyShortDescription", {
+    short_description: `${shop} do'koni: nasiyangiz va to'lovlaringiz bir joyda.`,
+  });
+  await step("Tavsif", "setMyDescription", {
+    description:
+      `${shop} do'konining mijozlar boti.\n\n` +
+      "• Qarzingiz qancha ekanini istalgan vaqt ko'ring\n" +
+      "• Har bir nasiya va to'lov haqida darhol xabar oling\n" +
+      "• Shaxsiy kabinetda butun tarix\n\n" +
+      "Boshlash uchun «Start» ni bosing va do'kondagi telefon raqamingizni yuboring.",
+  });
+  return { ok, steps };
+}

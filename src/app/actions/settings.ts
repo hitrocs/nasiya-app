@@ -9,19 +9,19 @@ import { toE164 } from "@/lib/format";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { sendSms } from "@/lib/sms";
 import { db, dbError } from "@/lib/supabase";
-import { tgCall } from "@/lib/telegram";
+import { setupBot } from "@/lib/telegram";
 
 type Res = { ok: boolean; message: string };
 
 export async function installTelegramWebhook(): Promise<Res> {
   await assertUser("admin");
-  if (!env.tgToken() || !env.tgSecret()) return { ok: false, message: "TELEGRAM_BOT_TOKEN va TELEGRAM_WEBHOOK_SECRET kerak" };
+  if (!env.tgToken()) return { ok: false, message: "TELEGRAM_BOT_TOKEN kiritilmagan" };
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (!host) return { ok: false, message: "Sayt manzili aniqlanmadi" };
-  const url = `https://${host}/api/telegram`;
-  const r = await tgCall("setWebhook", { url, secret_token: env.tgSecret(), allowed_updates: ["message"], drop_pending_updates: true });
-  return r.ok ? { ok: true, message: `Webhook o'rnatildi: ${url}` } : { ok: false, message: r.error ?? "Webhook o'rnatilmadi" };
+  const base = env.appUrl() ?? (host ? `https://${host}` : null);
+  if (!base) return { ok: false, message: "Sayt manzili aniqlanmadi" };
+  const r = await setupBot(base);
+  return { ok: r.ok, message: r.ok ? "Bot sozlandi: webhook, kabinet tugmasi, buyruqlar." : r.steps.filter((x) => x.startsWith("✗")).join("; ") };
 }
 
 export async function sendTestSms(phone: string): Promise<Res> {

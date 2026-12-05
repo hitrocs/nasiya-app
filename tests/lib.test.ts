@@ -125,3 +125,36 @@ test("moizvonki manzili", async () => {
   assert.equal(moizvonkiBase("beshchinor.moizvonki.ru"), "https://beshchinor.moizvonki.ru/api/v1");
   assert.equal(moizvonkiBase("https://beshchinor.moizvonki.ru/"), "https://beshchinor.moizvonki.ru/api/v1");
 });
+
+test("Telegram Mini App initData tekshiruvi", async () => {
+  const { verifyInitData, signInitData } = await import("../src/lib/tg-webapp");
+  const token = "123456:TEST-token";
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  const authDate = String(Math.floor(now / 1000) - 60);
+  const user = JSON.stringify({ id: 777, first_name: "Ali" });
+  const good = signInitData({ auth_date: authDate, query_id: "AAA", user }, token);
+  const r = verifyInitData(good, token, 86_400, now);
+  assert.equal(r.ok, true);
+  if (r.ok) assert.equal(r.user.id, 777);
+  // boshqa token bilan imzolangan
+  assert.equal(verifyInitData(signInitData({ auth_date: authDate, user }, "999:other"), token, 86_400, now).ok, false);
+  // foydalanuvchi id'si almashtirilgan
+  assert.equal(verifyInitData(good.replace("777", "778"), token, 86_400, now).ok, false);
+  // eskirgan
+  assert.equal(verifyInitData(good, token, 30, now).ok, false);
+  assert.equal(verifyInitData("", token).ok, false);
+  assert.equal(verifyInitData("user=%7B%7D&hash=zz", token).ok, false);
+});
+
+test("kabinet: har amaldan keyingi qoldiq", async () => {
+  const { withBalanceAfter, sumInRange } = await import("../src/lib/cabinet");
+  const acc = [{ id: "a", name: "A", phone: null, balance: -30_000, txnCount: 3, lastTxn: null }];
+  const txns = [
+    { id: "1", customerId: "a", type: "debt" as const, amount: 50_000, note: null, date: "2026-12-01T08:00:00Z" },
+    { id: "3", customerId: "a", type: "debt" as const, amount: 10_000, note: null, date: "2026-12-03T08:00:00Z" },
+    { id: "2", customerId: "a", type: "pay" as const, amount: 30_000, note: null, date: "2026-12-02T08:00:00Z" },
+  ];
+  const r = withBalanceAfter(txns, acc);
+  assert.deepEqual(r.map((t) => [t.id, t.balanceAfter]), [["3", -30_000], ["2", -20_000], ["1", -50_000]]);
+  assert.equal(sumInRange(txns, "debt", new Date("2026-12-01T00:00:00Z"), new Date("2026-12-02T00:00:00Z")), 50_000);
+});

@@ -20,6 +20,7 @@ function mapCustomer(r: Record<string, unknown>): CustomerRow {
     txn_count: num(r.txn_count),
     last_txn: (r.last_txn as string | null) ?? null,
     tg_chat_id: r.tg_chat_id == null ? null : num(r.tg_chat_id),
+    tg_notify: r.tg_notify !== false,
   };
 }
 
@@ -53,7 +54,7 @@ export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30) {
   const { data, error } = await db()
     .from("customer_txns")
     .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at")
-    .eq("deleted", false)
+    .not("deleted", "is", true)
     .gte("date", from.toISOString())
     .lt("date", to.toISOString())
     .order("date", { ascending: false })
@@ -74,7 +75,7 @@ export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30) {
 export async function listCustomers(): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
     .order("name", { ascending: true })
     .limit(5000);
   if (error) throw dbError(error);
@@ -84,7 +85,7 @@ export async function listCustomers(): Promise<CustomerRow[]> {
 export async function getCustomer(id: string): Promise<CustomerRow | null> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
     .eq("id", id)
     .maybeSingle();
   if (error) throw dbError(error);
@@ -140,7 +141,7 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
   if (!ids.length) return [];
   const res = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
     .in("id", ids);
   if (res.error) throw dbError(res.error);
   return (res.data ?? []).map(mapCustomer);
@@ -149,10 +150,24 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
 export async function customersByChat(chatId: number): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
     .eq("tg_chat_id", chatId);
   if (error) throw dbError(error);
   return (data ?? []).map(mapCustomer);
+}
+
+// Mijoz kabineti: bir nechta hisob bo'yicha so'nggi amallar
+export async function getTxnsForCustomers(ids: string[], limit = 200): Promise<CustomerTxn[]> {
+  if (!ids.length) return [];
+  const { data, error } = await db()
+    .from("customer_txns")
+    .select("id,customer_id,type,amount,note,date,deleted")
+    .in("customer_id", ids)
+    .not("deleted", "is", true)
+    .order("date", { ascending: false })
+    .limit(limit);
+  if (error) throw dbError(error);
+  return (data ?? []).map(mapTxn) as CustomerTxn[];
 }
 
 // ---------- Kassa ----------

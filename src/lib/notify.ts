@@ -3,13 +3,13 @@ import { db } from "@/lib/supabase";
 import { configStatus, env } from "@/lib/env";
 import { dayStart, toE164 } from "@/lib/format";
 import { buildSmsText, buildTelegramText, type MessageInput } from "@/lib/messages";
-import { tgSend } from "@/lib/telegram";
+import { cabinetInlineButton, tgSend } from "@/lib/telegram";
 import { sendSms } from "@/lib/sms";
 import { countSmsSentToday } from "@/lib/queries";
 import type { NotifyOutcome } from "@/lib/types";
 
 export interface NotifyInput {
-  customer: { id: string; name: string; phone: string | null; tg_chat_id: number | null };
+  customer: { id: string; name: string; phone: string | null; tg_chat_id: number | null; tg_notify?: boolean };
   txnId: string;
   type: "debt" | "pay";
   amount: number;
@@ -47,9 +47,14 @@ async function logNotification(row: {
 export async function notifyCustomer(i: NotifyInput): Promise<NotifyOutcome> {
   const phone = toE164(i.customer.phone);
 
+  if (i.customer.tg_chat_id && i.customer.tg_notify === false) {
+    // Mijoz botda xabarnomani o'zi o'chirgan: SMS ham yubormaymiz
+    return { channel: "telegram", status: "skipped", detail: "mijoz Telegramda xabarnomani o'chirgan" };
+  }
+
   if (i.customer.tg_chat_id) {
     const body = buildTelegramText(msgInput(i), env.shopName());
-    const r = await tgSend(i.customer.tg_chat_id, body);
+    const r = await tgSend(i.customer.tg_chat_id, body, cabinetInlineButton("Kabinetni ochish"));
     await logNotification({
       customer_id: i.customer.id,
       txn_id: i.txnId,

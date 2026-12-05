@@ -100,7 +100,13 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
     try {
       const fresh = await getCustomer(customer.id);
       outcome = await notifyCustomer({
-        customer: { id: customer.id, name: customer.name, phone: customer.phone, tg_chat_id: fresh?.tg_chat_id ?? customer.tg_chat_id },
+        customer: {
+          id: customer.id,
+          name: customer.name,
+          phone: customer.phone,
+          tg_chat_id: fresh?.tg_chat_id ?? customer.tg_chat_id,
+          tg_notify: fresh?.tg_notify ?? customer.tg_notify,
+        },
         txnId: v.txnId,
         type: v.type,
         amount,

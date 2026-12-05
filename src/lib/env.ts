@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 
 function read(name: string): string | undefined {
   const v = process.env[name];
@@ -12,8 +13,22 @@ export const env = {
   sessionSecret: () => read("SESSION_SECRET"),
   shopName: () => read("SHOP_NAME") ?? "BESHCHINOR",
   tgToken: () => read("TELEGRAM_BOT_TOKEN"),
-  tgSecret: () => read("TELEGRAM_WEBHOOK_SECRET"),
+  // Alohida berilmasa, tokendan hosil qilinadi (Telegram webhook sarlavhasi uchun).
+  tgSecret: () => {
+    const explicit = read("TELEGRAM_WEBHOOK_SECRET");
+    if (explicit) return explicit;
+    const t = read("TELEGRAM_BOT_TOKEN");
+    return t ? createHmac("sha256", t).update("beshchinor-webhook-v1").digest("hex") : undefined;
+  },
   tgUsername: () => read("TELEGRAM_BOT_USERNAME"),
+  // Saytning ochiq manzili (Mini App va webhook uchun)
+  appUrl: () => {
+    const explicit = read("APP_URL");
+    if (explicit) return explicit.replace(/\/$/, "");
+    const v = read("VERCEL_PROJECT_PRODUCTION_URL");
+    return v ? `https://${v}` : undefined;
+  },
+  shopPhone: () => read("SHOP_PHONE"),
   mzDomain: () => read("MOIZVONKI_DOMAIN"),
   mzUser: () => read("MOIZVONKI_EMAIL"),
   mzKey: () => read("MOIZVONKI_API_KEY"),
