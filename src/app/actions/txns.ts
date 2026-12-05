@@ -149,7 +149,7 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const { data: ins, error: insErr } = await db()
     .from("customer_txns")
     .upsert(
-      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit, cust_status: custStatus, method: v.type === "pay" ? (v.method ?? "naqd") : null, seller_id: seller?.id ?? null, seller_name: seller?.name ?? null },
+      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit, cust_status: custStatus, method: v.type === "pay" ? (v.method ?? null) : null, seller_id: seller?.id ?? null, seller_name: seller?.name ?? null },
       { onConflict: "id", ignoreDuplicates: true },
     )
     .select("id");

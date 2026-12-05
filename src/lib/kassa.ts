@@ -8,7 +8,8 @@
 // Har kun 0 dan boshlanadi (kechagi qoldiq olinmaydi):
 //   Naqd  = kun oxirida kassada sanalgan naqd + kun davomidagi naqd chiqimlar - naqd boshqa kirim
 //   Humo, Uzcard = terminal hisobotidagi jami (kun yopishda kiritiladi)
-//   Click = kun davomida tizimga darhol kiritilgan Click to'lovlar + Click orqali to'langan nasiya
+//   Click = kun davomida «Click to'lov» tugmasi bilan kiritilganlar (nasiya to'lovi Click orqali kelsa ham shu yerga kiritiladi)
+//           + eski yozuvlarda «Click» usuli bilan belgilangan nasiya to'lovlari
 
 export const METHODS = ["naqd", "humo", "uzcard", "click"] as const;
 export type Method = (typeof METHODS)[number];

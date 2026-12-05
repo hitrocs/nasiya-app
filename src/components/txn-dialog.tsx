@@ -57,7 +57,6 @@ export function TxnDialog({
   const [phoneError, setPhoneError] = useState("");
   const [overpay, setOverpay] = useState<{ debt: number; surplus: number; amount: number } | null>(null);
   const [sms, setSms] = useState(true);
-  const [payMethod, setPayMethod] = useState<"naqd" | "humo" | "uzcard" | "click">("naqd");
   const [statusWarn, setStatusWarn] = useState<{ status: StatusKey; strong: boolean; ageDays: number | null; note: string | null } | null>(null);
   const statusOk = useRef(false);
   // Boshqa mijoz tanlansa, avvalgi status tasdig'i bekor
@@ -132,7 +131,6 @@ export function TxnDialog({
         note: note.trim(),
         sms,
         sellerId: sellerId || undefined,
-        method: isDebt ? undefined : payMethod,
         overpay: overpayChoice,
         limitOk,
         statusOk: statusOk.current || undefined,
@@ -448,33 +446,6 @@ export function TxnDialog({
         <Field label={isDebt ? "Nasiya summasi" : "To'lov summasi"}>
           <AmountInput value={amount} onChange={setAmount} />
         </Field>
-
-        {!isDebt && (
-          <div className="mb-4">
-            <span className="mb-1.5 block text-sm font-medium text-slate-600">Qanday to'ladi?</span>
-            <div className="grid grid-cols-4 gap-2">
-              {(
-                [
-                  ["naqd", "Naqd"],
-                  ["uzcard", "Uzcard"],
-                  ["humo", "Humo"],
-                  ["click", "Click"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setPayMethod(k)}
-                  className={`min-h-10 rounded-xl border px-1 text-sm font-semibold transition ${
-                    payMethod === k ? "border-brand bg-brand text-white shadow-sm" : "border-slate-200 bg-white text-slate-700 active:bg-slate-50"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         <Field label="Izoh">
           <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="ixtiyoriy" maxLength={200} />

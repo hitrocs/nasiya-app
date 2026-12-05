@@ -117,7 +117,7 @@ export function EntryDialog({ kind, day, isToday, onClose }: { kind: EntryKind; 
           </div>
         )}
         {kind === "click" && (
-          <p className="mb-3 text-xs text-slate-500">Mijoz Click orqali to'laganda darhol kiriting. Nasiya to'lovi bo'lsa, bu yerga emas, mijoz kartasidan «Click» usuli bilan kiriting.</p>
+          <p className="mb-3 text-xs text-slate-500">Click orqali kelgan har bir to'lovni darhol shu yerga kiriting: nasiya to'lovi bo'lsa ham (qarzni esa mijoz kartasidan yopasiz).</p>
         )}
         {kind === "in" && (
           <p className="mb-3 text-xs text-slate-500">
