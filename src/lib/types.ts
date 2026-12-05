@@ -1,3 +1,5 @@
+import type { StatusKey } from "./status";
+
 export interface CustomerRow {
   id: string;
   name: string;
@@ -11,6 +13,9 @@ export interface CustomerRow {
   last_pay: string | null;
   first_txn: string | null;
   credit_limit: number | null; // bo'sh = umumiy limit
+  pay_count: number;
+  status_override: string | null; // admin qo'lda qo'ygan status
+  status_note: string | null;
 }
 
 export interface CustomerLite {
@@ -19,6 +24,7 @@ export interface CustomerLite {
   phone: string | null;
   balance: number;
   tg: boolean;
+  status?: StatusKey;
 }
 
 export interface CustomerTxn {
@@ -33,6 +39,7 @@ export interface CustomerTxn {
   created_at?: string | null;
   over_limit?: boolean;
   seller_name?: string | null;
+  cust_status?: string | null;
 }
 
 export interface CashEntry {

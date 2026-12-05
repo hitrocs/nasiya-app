@@ -103,3 +103,33 @@ export async function deleteCustomer(id: string): Promise<CustomerResult> {
   revalidatePath("/", "layout");
   return { ok: true, id, message: "Mijoz o'chirildi" };
 }
+
+// Mijoz statusini qo'lda o'rnatish (faqat admin). null = avtomatik (to'lov intizomiga qarab).
+const statusSchema = z.object({
+  status: z.enum(["ishonchli", "oddiy", "nasiya_yoq", "mashennik"]).nullable(),
+  note: z.string().trim().max(200).optional(),
+});
+
+export async function setCustomerStatus(id: string, input: z.input<typeof statusSchema>): Promise<CustomerResult> {
+  const user = await assertUser("admin");
+  const p = statusSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const { status, note } = p.data;
+  if ((status === "mashennik" || status === "nasiya_yoq") && !note) {
+    return { ok: false, error: "Sababini yozing: sotuvchilar nega nasiya berilmasligini ko'radi" };
+  }
+  const { data, error } = await db()
+    .from("customers")
+    .update({
+      status_override: status,
+      status_note: status ? note || null : null,
+      status_set_by: user.login,
+      status_set_at: new Date().toISOString(),
+    })
+    .eq("id", String(id))
+    .select("id");
+  if (error) return { ok: false, error: dbError(error).message };
+  if (!data?.length) return { ok: false, error: "Mijoz topilmadi" };
+  revalidatePath("/", "layout");
+  return { ok: true, id, message: status ? "Status o'rnatildi" : "Status avtomatikka qaytarildi" };
+}

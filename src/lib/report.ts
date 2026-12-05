@@ -4,6 +4,9 @@ import { db } from "@/lib/supabase";
 import { env } from "@/lib/env";
 import { fmtDate, resolveRange } from "@/lib/format";
 import { OVERDUE_DAYS } from "@/lib/debt";
+import { STATUS, type StatusKey } from "@/lib/status";
+
+const RISKY = ["kechiktiradi", "xavfli", "nasiya_yoq"];
 import {
   countPhonesAddedSince,
   getAdminOverview,
@@ -49,6 +52,9 @@ export async function collectDailyReport(now = new Date()): Promise<DailyReportD
     staff,
     topDebt: [...byCustomer.values()].sort((a, b) => b.sum - a.sum).slice(0, 3),
     overLimit: txns.filter((t) => t.type === "debt" && t.over_limit).map((t) => ({ name: t.customerName, amount: t.amount })),
+    risky: txns
+      .filter((t) => t.type === "debt" && t.cust_status && RISKY.includes(t.cust_status))
+      .map((t) => ({ name: t.customerName, amount: t.amount, status: STATUS[t.cust_status as StatusKey].label })),
   };
 }
 

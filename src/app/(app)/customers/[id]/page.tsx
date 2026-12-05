@@ -4,6 +4,8 @@ import { ArrowLeft, Phone, Send } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getCustomer, getCustomerTxns, getDefaultCreditLimit } from "@/lib/queries";
 import { ageLevel, debtAgeDays, effectiveLimit } from "@/lib/debt";
+import { autoStatus, customerStatus } from "@/lib/status";
+import { StatusBadge } from "@/components/status-badge";
 import { fmt, fmtDate, isValidPhone, signed } from "@/lib/format";
 import { CustomerActions, TxnHistory } from "@/components/customer-detail-client";
 import { Card } from "@/components/ui";
@@ -18,6 +20,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const limit = effectiveLimit(c.credit_limit, defLimit);
   const debt = Math.max(0, -c.balance);
   const overLimit = limit != null && debt > limit;
+  const status = customerStatus(c);
+  const auto = autoStatus(c);
 
   const tone = c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-400";
   const label = c.balance < 0 ? "Nasiya (qarzdor)" : c.balance > 0 ? "Haqdor" : "Balans";
@@ -32,6 +36,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <div className="grid grid-cols-[1fr_auto] items-start gap-2">
           <div className="min-w-0">
             <h1 className="truncate text-xl font-bold">{c.name}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <StatusBadge status={status} days={age} size="md" />
+              {c.status_override && <span className="text-[11px] text-slate-400">qo'lda qo'yilgan</span>}
+            </div>
+            {c.status_note && <div className="mt-1 text-xs font-medium text-debt-700">Sabab: {c.status_note}</div>}
             {isValidPhone(c.phone) ? (
               <a href={`tel:${(c.phone ?? "").replace(/\s/g, "")}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700">
                 <Phone size={14} /> {c.phone}
@@ -50,6 +59,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             customer={{ id: c.id, name: c.name, phone: c.phone, balance: c.balance, tg: c.tg_chat_id != null }}
             note={c.note}
             creditLimit={c.credit_limit}
+            statusInfo={{ override: c.status_override, note: c.status_note, auto }}
           />
         </div>
         <div className="mt-4 border-t border-slate-100 pt-3">

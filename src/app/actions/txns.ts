@@ -6,7 +6,8 @@ import { assertUser } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
 import { formatPhone, isValidPhone, parseAmount } from "@/lib/format";
 import { getCustomer, getDefaultCreditLimit, listSellers } from "@/lib/queries";
-import { effectiveLimit, exceedsLimit } from "@/lib/debt";
+import { debtAgeDays, effectiveLimit, exceedsLimit } from "@/lib/debt";
+import { customerStatus, debtGate, type StatusKey } from "@/lib/status";
 import { notifyCustomer, outcomeText } from "@/lib/notify";
 import type { NotifyOutcome } from "@/lib/types";
 
@@ -20,6 +21,7 @@ const schema = z
     sms: z.boolean().optional(), // SMS yuborilsinmi (standart: ha). Telegram doim yuboriladi
     overpay: z.enum(["surplus", "cap"]).optional(),
     limitOk: z.boolean().optional(), // limitdan oshishini sotuvchi tasdiqladi
+    statusOk: z.boolean().optional(), // mijoz statusi bo'yicha ogohlantirishni tasdiqladi
     customerId: z.string().min(1).max(64).optional(),
     newCustomer: z.object({ name: z.string().trim().min(2).max(80), phone: z.string() }).optional(),
     phone: z.string().optional(), // telefoni yo'q mavjud mijoz uchun
@@ -30,9 +32,10 @@ export type TxnInput = z.input<typeof schema>;
 
 export type SaveTxnResult =
   | { ok: true; message: string; notify?: NotifyOutcome; customerId: string }
-  | { ok: false; error: string; field?: "phone" | "name" | "amount" | "seller" }
+  | { ok: false; error: string; field?: "phone" | "name" | "amount" | "seller" | "status" }
   | { ok: false; needsOverpayChoice: true; debt: number; surplus: number; amount: number }
-  | { ok: false; needsLimitConfirm: true; limit: number; currentDebt: number; debtAfter: number };
+  | { ok: false; needsLimitConfirm: true; limit: number; currentDebt: number; debtAfter: number }
+  | { ok: false; needsStatusConfirm: true; status: StatusKey; strong: boolean; ageDays: number | null; note: string | null };
 
 export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const user = await assertUser();
@@ -87,6 +90,33 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
     customer = { ...customer, phone: formatPhone(v.phone) };
   }
 
+  // 2) Mijoz statusi: mashennikka nasiya berilmaydi, xavfli/kechiktiradiganlarga tasdiq bilan
+  const custStatus = customerStatus(customer);
+  if (v.type === "debt") {
+    const gate = debtGate(custStatus, user.role);
+    if (gate === "block") {
+      const why = customer.status_note ? ` Sabab: ${customer.status_note}` : "";
+      return {
+        ok: false,
+        field: "status",
+        error:
+          custStatus === "mashennik"
+            ? `Bu mijoz «Mashennik» deb belgilangan. Nasiya berilmaydi.${why}`
+            : `Bu mijozga nasiya berish to'xtatilgan. Faqat admin ruxsat bera oladi.${why}`,
+      };
+    }
+    if (gate !== "ok" && !v.statusOk) {
+      return {
+        ok: false,
+        needsStatusConfirm: true,
+        status: custStatus,
+        strong: gate === "confirm_strong",
+        ageDays: debtAgeDays(customer),
+        note: customer.status_note,
+      };
+    }
+  }
+
   // 2a) Nasiya limiti: oshsa, sotuvchidan tasdiq so'raymiz (bloklamaymiz, lekin belgilab qo'yamiz)
   let overLimit = false;
   if (v.type === "debt") {
@@ -118,7 +148,7 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const { data: ins, error: insErr } = await db()
     .from("customer_txns")
     .upsert(
-      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit, seller_id: seller?.id ?? null, seller_name: seller?.name ?? null },
+      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit, cust_status: custStatus, seller_id: seller?.id ?? null, seller_name: seller?.name ?? null },
       { onConflict: "id", ignoreDuplicates: true },
     )
     .select("id");

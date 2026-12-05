@@ -15,6 +15,7 @@ export interface DailyReportData {
   staff: { login: string; debtCnt: number; debtSum: number; payCnt: number; paySum: number }[];
   topDebt: { name: string; sum: number }[];
   overLimit: { name: string; amount: number }[];
+  risky?: { name: string; amount: number; status: string }[]; // ogohlantirishga qaramay berilgan nasiya
 }
 
 const m = (n: number) => `${fmt(n)} so'm`;
@@ -37,6 +38,12 @@ export function formatDailyReport(d: DailyReportData): string {
     L.push("");
     L.push(`⚠️ <b>Limitdan oshib yozilgan: ${d.overLimit.length} ta</b>`);
     for (const x of d.overLimit.slice(0, 5)) L.push(`• ${escHtml(x.name)}: ${m(x.amount)}`);
+  }
+
+  if (d.risky?.length) {
+    L.push("");
+    L.push(`🚩 <b>Ogohlantirishga qaramay berilgan nasiya: ${d.risky.length} ta</b>`);
+    for (const x of d.risky.slice(0, 5)) L.push(`• ${escHtml(x.name)} (${escHtml(x.status)}): ${m(x.amount)}`);
   }
 
   if (d.topDebt.length) {

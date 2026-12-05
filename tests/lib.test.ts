@@ -202,10 +202,33 @@ test("kunlik hisobot matni", async () => {
     staff: [{ login: "ali", debtCnt: 8, debtSum: 300_000, payCnt: 2, paySum: 100_000 }],
     topDebt: [{ name: "Vali <aka>", sum: 120_000 }],
     overLimit: [{ name: "Gani", amount: 90_000 }],
+    risky: [{ name: "Sobir", amount: 40_000, status: "Xavfli" }],
   });
+  assert.match(t, /Ogohlantirishga qaramay berilgan nasiya: 1 ta/);
+  assert.match(t, /Sobir \(Xavfli\)/);
   assert.match(t, /Bugun qarz oshdi: <b>150 000 so'm<\/b>/);
   assert.match(t, /Limitdan oshib yozilgan: 1 ta/);
   assert.match(t, /Vali &lt;aka&gt;/);
   assert.match(t, /ali: 8 nasiya/);
   assert.match(t, /bugun \+3/);
+});
+
+test("mijoz statusi va nasiya darvozasi", async () => {
+  const { autoStatus, customerStatus, debtGate } = await import("../src/lib/status");
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  const d = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  assert.equal(autoStatus({ balance: 0, last_pay: d(5), first_txn: d(100), pay_count: 3 }, now), "ishonchli");
+  assert.equal(autoStatus({ balance: -50_000, last_pay: d(10), first_txn: d(100), pay_count: 2 }, now), "ishonchli");
+  assert.equal(autoStatus({ balance: -50_000, last_pay: null, first_txn: d(10), pay_count: 0 }, now), "oddiy");
+  assert.equal(autoStatus({ balance: -50_000, last_pay: d(45), first_txn: d(100), pay_count: 5 }, now), "kechiktiradi");
+  assert.equal(autoStatus({ balance: -50_000, last_pay: null, first_txn: d(70), pay_count: 0 }, now), "xavfli");
+  // qo'lda qo'yilgan status avtomatikdan ustun
+  assert.equal(customerStatus({ balance: -50_000, last_pay: null, first_txn: d(70), pay_count: 0, status_override: "ishonchli" }, now), "ishonchli");
+  assert.equal(customerStatus({ balance: 0, last_pay: d(1), first_txn: d(9), pay_count: 9, status_override: "mashennik" }, now), "mashennik");
+  assert.equal(debtGate("mashennik", "admin"), "block");
+  assert.equal(debtGate("nasiya_yoq", "staff"), "block");
+  assert.equal(debtGate("nasiya_yoq", "admin"), "confirm_strong");
+  assert.equal(debtGate("xavfli", "staff"), "confirm_strong");
+  assert.equal(debtGate("kechiktiradi", "staff"), "confirm");
+  assert.equal(debtGate("ishonchli", "staff"), "ok");
 });

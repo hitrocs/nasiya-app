@@ -53,7 +53,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <span className="text-xs text-slate-400">{todayStats.debtCnt} ta</span>
           </div>
           <div className="tabular mt-1 text-xl font-bold">{fmt(todayStats.debtSum)}</div>
-          <div className="mt-0.5 text-[11px] text-slate-400">Ro'yxat →</div>
         </Link>
         <Link href="/amallar?t=pay" className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
           <div className="flex items-center justify-between text-sm">
@@ -61,7 +60,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <span className="text-xs text-slate-400">{todayStats.payCnt} ta</span>
           </div>
           <div className="tabular mt-1 text-xl font-bold">{fmt(todayStats.paySum)}</div>
-          <div className="mt-0.5 text-[11px] text-slate-400">Ro'yxat →</div>
         </Link>
       </div>
 
@@ -142,7 +140,6 @@ function ControlCards({ ov }: { ov: Overview }) {
         <span className="text-xs text-slate-400">{ov.overdueCnt} ta</span>
       </div>
       <div className="tabular text-xl font-extrabold text-debt-600">{fmt(ov.overdueSum)} so'm</div>
-      <div className="mt-1 text-xs text-slate-500">Ro'yxatni ochish →</div>
     </Link>
   );
 }

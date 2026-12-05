@@ -2,6 +2,7 @@ import "server-only";
 import { db, dbError } from "@/lib/supabase";
 import { phoneDigits } from "@/lib/format";
 import { OVERDUE_DAYS } from "@/lib/debt";
+import { customerStatus } from "@/lib/status";
 import type {
   CashEntry,
   CustomerLite,
@@ -26,6 +27,9 @@ function mapCustomer(r: Record<string, unknown>): CustomerRow {
     last_pay: (r.last_pay as string | null) ?? null,
     first_txn: (r.first_txn as string | null) ?? null,
     credit_limit: r.credit_limit == null ? null : num(r.credit_limit),
+    pay_count: num(r.pay_count),
+    status_override: (r.status_override as string | null) ?? null,
+    status_note: (r.status_note as string | null) ?? null,
   };
 }
 
@@ -58,7 +62,7 @@ export async function getLedgerStats(from: Date, to: Date) {
 export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30, type?: "debt" | "pay") {
   let q = db()
     .from("customer_txns")
-    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at,over_limit,seller_name")
+    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at,over_limit,seller_name,cust_status")
     .not("deleted", "is", true)
     .gte("date", from.toISOString())
     .lt("date", to.toISOString());
@@ -81,7 +85,7 @@ export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30, ty
 export async function listCustomers(): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
     .order("name", { ascending: true })
     .limit(5000);
   if (error) throw dbError(error);
@@ -91,7 +95,7 @@ export async function listCustomers(): Promise<CustomerRow[]> {
 export async function getCustomer(id: string): Promise<CustomerRow | null> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
     .eq("id", id)
     .maybeSingle();
   if (error) throw dbError(error);
@@ -118,7 +122,7 @@ export async function searchCustomers(q: string, limit = 8): Promise<CustomerLit
   const term = q.trim().slice(0, 60);
   if (!term) return [];
   const digits = phoneDigits(term);
-  let query = db().from("customer_summary").select("id,name,phone,balance,tg_chat_id");
+  let query = db().from("customer_summary").select("id,name,phone,balance,tg_chat_id,last_pay,first_txn,pay_count,status_override");
   if (digits.length >= 4 && !/[a-zA-Z]/.test(term)) {
     query = query.or(`name.ilike.%${escapeLike(term)}%,phone_digits.ilike.%${digits}%`);
   } else {
@@ -132,12 +136,19 @@ export async function searchCustomers(q: string, limit = 8): Promise<CustomerLit
     phone: (r.phone as string | null) ?? null,
     balance: num(r.balance),
     tg: r.tg_chat_id != null,
+    status: customerStatus({
+      balance: num(r.balance),
+      last_pay: (r.last_pay as string | null) ?? null,
+      first_txn: (r.first_txn as string | null) ?? null,
+      pay_count: num(r.pay_count),
+      status_override: (r.status_override as string | null) ?? null,
+    }),
   }));
 }
 
 export async function getCustomerLite(id: string): Promise<CustomerLite | null> {
   const c = await getCustomer(id);
-  return c ? { id: c.id, name: c.name, phone: c.phone, balance: c.balance, tg: c.tg_chat_id != null } : null;
+  return c ? { id: c.id, name: c.name, phone: c.phone, balance: c.balance, tg: c.tg_chat_id != null, status: customerStatus(c) } : null;
 }
 
 export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
@@ -147,7 +158,7 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
   if (!ids.length) return [];
   const res = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
     .in("id", ids);
   if (res.error) throw dbError(res.error);
   return (res.data ?? []).map(mapCustomer);
@@ -156,7 +167,7 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
 export async function customersByChat(chatId: number): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
     .eq("tg_chat_id", chatId);
   if (error) throw dbError(error);
   return (data ?? []).map(mapCustomer);

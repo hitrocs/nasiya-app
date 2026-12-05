@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { getDefaultCreditLimit, listCustomers } from "@/lib/queries";
 import { CustomersView, type Sort } from "@/components/customers-view";
 
-const SORTS: Sort[] = ["all", "debtors", "overdue", "most", "least", "nophone"];
+const SORTS: Sort[] = ["all", "debtors", "overdue", "trusted", "black", "most", "least", "nophone"];
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   await requireUser();

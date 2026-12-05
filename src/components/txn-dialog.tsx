@@ -6,7 +6,9 @@ import { searchCustomersAction } from "@/app/actions/customers";
 import { saveCustomerTxn, type SaveTxnResult } from "@/app/actions/txns";
 import { Button, Field, AmountInput, Modal, PhoneInput, inputCls } from "@/components/ui";
 import { useToast } from "@/components/toast";
-import { useSellers } from "@/components/me";
+import { useMe, useSellers } from "@/components/me";
+import { StatusBadge } from "@/components/status-badge";
+import { STATUS, debtGate, type StatusKey } from "@/lib/status";
 import { fmt, isValidPhone, parseAmount } from "@/lib/format";
 import { newId } from "@/lib/id";
 import type { CustomerLite } from "@/lib/types";
@@ -55,6 +57,14 @@ export function TxnDialog({
   const [phoneError, setPhoneError] = useState("");
   const [overpay, setOverpay] = useState<{ debt: number; surplus: number; amount: number } | null>(null);
   const [sms, setSms] = useState(true);
+  const [statusWarn, setStatusWarn] = useState<{ status: StatusKey; strong: boolean; ageDays: number | null; note: string | null } | null>(null);
+  const statusOk = useRef(false);
+  // Boshqa mijoz tanlansa, avvalgi status tasdig'i bekor
+  const pickedId = picked?.id;
+  useEffect(() => {
+    statusOk.current = false;
+  }, [pickedId]);
+  const me = useMe();
   const sellers = useSellers();
   const [sellerId, setSellerId] = useState("");
   const [sellerError, setSellerError] = useState("");
@@ -123,6 +133,7 @@ export function TxnDialog({
         sellerId: sellerId || undefined,
         overpay: overpayChoice,
         limitOk,
+        statusOk: statusOk.current || undefined,
         customerId: picked?.id,
         newCustomer: !picked && mode === "new" ? { name: newName.trim(), phone: newPhone } : undefined,
         phone: needsPhoneFix ? fixPhone : undefined,
@@ -142,6 +153,10 @@ export function TxnDialog({
       onClose();
       return;
     }
+    if ("needsStatusConfirm" in res) {
+      setStatusWarn({ status: res.status, strong: res.strong, ageDays: res.ageDays, note: res.note });
+      return;
+    }
     if ("needsLimitConfirm" in res) {
       setLimitWarn({ limit: res.limit, currentDebt: res.currentDebt, debtAfter: res.debtAfter });
       return;
@@ -157,6 +172,44 @@ export function TxnDialog({
   }
 
   const title = isDebt ? "Nasiya qo'shish" : "To'lov qilish";
+
+  if (statusWarn) {
+    const m = STATUS[statusWarn.status];
+    return (
+      <Modal title={statusWarn.strong ? "Diqqat: xavfli mijoz" : "Ogohlantirish"} onClose={() => (busy ? undefined : setStatusWarn(null))}>
+        <div className={`mb-4 rounded-2xl border p-4 text-sm ${statusWarn.strong ? "border-debt-200 bg-debt-50 text-debt-900" : "border-accent-200 bg-accent-50 text-accent-900"}`}>
+          <div className="mb-2">
+            <StatusBadge status={statusWarn.status} days={statusWarn.ageDays} size="md" />
+          </div>
+          {statusWarn.ageDays != null && (statusWarn.status === "kechiktiradi" || statusWarn.status === "xavfli") ? (
+            <p>
+              Bu mijoz <b>{statusWarn.ageDays} kundan</b> beri qarzini to'lamagan.
+            </p>
+          ) : (
+            <p>{m.hint}</p>
+          )}
+          {statusWarn.note && <p className="mt-1">Izoh: {statusWarn.note}</p>}
+        </div>
+        <p className="mb-5 text-sm text-slate-600">Baribir nasiya yozilsinmi? Bu kunlik hisobotda alohida ko'rsatiladi.</p>
+        <div className="grid gap-3">
+          <Button
+            tone="danger"
+            loading={busy}
+            onClick={() => {
+              statusOk.current = true;
+              setStatusWarn(null);
+              void submit();
+            }}
+          >
+            Ha, baribir yozish
+          </Button>
+          <Button tone="soft" disabled={busy} onClick={() => setStatusWarn(null)}>
+            Bekor qilish
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
 
   if (limitWarn) {
     return (
@@ -232,6 +285,11 @@ export function TxnDialog({
                 <div className="min-w-0">
                   <div className="truncate font-semibold text-slate-900">{picked.name}</div>
                   <div className="text-xs text-slate-500">{picked.phone || "Telefon kiritilmagan"}</div>
+                  {picked.status && picked.status !== "oddiy" && (
+                    <div className="mt-1">
+                      <StatusBadge status={picked.status} />
+                    </div>
+                  )}
                 </div>
                 {!fixedCustomer && (
                   <button
@@ -251,6 +309,11 @@ export function TxnDialog({
               <div className="mt-2 border-t border-brand-200/70 pt-2 text-sm">
                 <DebtLine balance={picked.balance} />
               </div>
+              {isDebt && picked.status && debtGate(picked.status, me.role) === "block" && (
+                <div className="mt-2 rounded-xl bg-debt-600 px-3 py-2 text-sm font-semibold text-white">
+                  {picked.status === "mashennik" ? "Mashennik: bu mijozga nasiya berilmaydi" : "Bu mijozga nasiya berish to'xtatilgan"}
+                </div>
+              )}
             </div>
           ) : mode === "search" ? (
             <div>
@@ -394,13 +457,10 @@ export function TxnDialog({
             Mijoz Telegram botga ulangan: xabar botga boradi (bepul)
           </p>
         ) : (
-          <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 px-4 py-3">
-            <input type="checkbox" checked={sms} onChange={(e) => setSms(e.target.checked)} className="mt-0.5 size-5 accent-brand-600" />
-            <span className="text-sm">
-              <span className="flex items-center gap-1.5 font-medium text-slate-800">
-                <MessageCircle size={15} /> Mijozga SMS orqali xabar yuborilsin
-              </span>
-              <span className="block text-xs text-slate-500">Mijoz Telegram botga ulansa, xabar har doim botga boradi</span>
+          <label className="mb-4 flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3">
+            <input type="checkbox" checked={sms} onChange={(e) => setSms(e.target.checked)} className="size-5 accent-brand-600" />
+            <span className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
+              <MessageCircle size={15} /> Mijozga SMS orqali xabar yuborilsin
             </span>
           </label>
         )}
