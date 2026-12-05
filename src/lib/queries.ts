@@ -10,6 +10,7 @@ import type {
   CustomerTxn,
   Seller,
 } from "@/lib/types";
+import type { Closing, FlowRow } from "@/lib/kassa";
 
 const num = (v: unknown) => Number(v) || 0;
 
@@ -202,7 +203,7 @@ export async function getCashStats(from: Date, to: Date) {
 export async function getCashEntries(from: Date, to: Date, limit = 60): Promise<CashEntry[]> {
   const { data, error } = await db()
     .from("cash_entries")
-    .select("id,type,amount,note,date,deleted,created_by,created_at")
+    .select("id,type,amount,note,date,deleted,created_by,created_at,method,category")
     .gte("date", from.toISOString())
     .lt("date", to.toISOString())
     .order("date", { ascending: false })
@@ -321,4 +322,50 @@ export async function getCustomerByCode(code: number): Promise<CustomerRow | nul
     .maybeSingle();
   if (error) throw dbError(error);
   return data ? mapCustomer(data) : null;
+}
+
+// ---------- Kassa: kunlik oqimlar va kun yopish ----------
+export async function getDailyFlows(fromDay: string, toDay: string): Promise<FlowRow[]> {
+  const { data, error } = await db().rpc("daily_flows", { p_from: fromDay, p_to: toDay });
+  if (error) throw dbError(error);
+  return (data ?? []).map((r: Record<string, unknown>) => ({
+    day: String(r.day),
+    kind: r.kind as FlowRow["kind"],
+    method: (r.method as string | null) ?? null,
+    category: (r.category as string | null) ?? null,
+    total: num(r.total),
+    cnt: num(r.cnt),
+  }));
+}
+
+const CLOSING_COLS = "day,opening_cash,closing_cash,humo,uzcard,click,note,closed_by,updated_by";
+const mapClosing = (r: Record<string, unknown>): Closing => ({
+  day: String(r.day),
+  opening_cash: num(r.opening_cash),
+  closing_cash: num(r.closing_cash),
+  humo: num(r.humo),
+  uzcard: num(r.uzcard),
+  click: num(r.click),
+  note: (r.note as string | null) ?? null,
+  closed_by: (r.closed_by as string | null) ?? null,
+  updated_by: (r.updated_by as string | null) ?? null,
+});
+
+export async function getClosings(fromDay: string, toDay: string): Promise<Closing[]> {
+  const { data, error } = await db().from("daily_closings").select(CLOSING_COLS).gte("day", fromDay).lte("day", toDay).order("day");
+  if (error) throw dbError(error);
+  return (data ?? []).map(mapClosing);
+}
+
+export async function getClosing(day: string): Promise<Closing | null> {
+  const { data, error } = await db().from("daily_closings").select(CLOSING_COLS).eq("day", day).maybeSingle();
+  if (error) throw dbError(error);
+  return data ? mapClosing(data) : null;
+}
+
+// Ertalabki naqd uchun: oldingi yopilgan kunning kechki naqdi
+export async function getPrevClosing(day: string): Promise<Closing | null> {
+  const { data, error } = await db().from("daily_closings").select(CLOSING_COLS).lt("day", day).order("day", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw dbError(error);
+  return data ? mapClosing(data) : null;
 }

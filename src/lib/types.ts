@@ -52,6 +52,8 @@ export interface CashEntry {
   deleted: boolean;
   created_by?: string | null;
   created_at?: string | null;
+  method?: string | null;
+  category?: string | null;
 }
 
 export type NotifyOutcome = {

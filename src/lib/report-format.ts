@@ -16,6 +16,9 @@ export interface DailyReportData {
   topDebt: { name: string; sum: number }[];
   overLimit: { name: string; amount: number }[];
   risky?: { name: string; amount: number; status: string }[]; // ogohlantirishga qaramay berilgan nasiya
+  // Kassa: kun yopilgan bo'lsa savdo tuzilmasi
+  sales?: { total: number; naqd: number; humo: number; uzcard: number; click: number; nasiya: number; closedBy: string | null } | null;
+  expense?: number;
 }
 
 const m = (n: number) => `${fmt(n)} so'm`;
@@ -26,9 +29,17 @@ export function formatDailyReport(d: DailyReportData): string {
   L.push(`📊 <b>${escHtml(d.shop)}: kunlik hisobot</b>`);
   L.push(`🗓 ${d.dateLabel}`);
   L.push("");
-  L.push(`🛒 Nasiya: <b>${m(d.debt.sum)}</b> (${d.debt.cnt} ta)`);
-  L.push(`✅ To'lov: <b>${m(d.pay.sum)}</b> (${d.pay.cnt} ta)`);
-  L.push(`💰 Kassa: kirim <b>${m(d.cash.inSum)}</b>, chiqim <b>${m(d.cash.outSum)}</b>`);
+  if (d.sales) {
+    const s = d.sales;
+    L.push(`💵 <b>Savdo (aylanma): ${m(s.total)}</b>`);
+    L.push(`   Naqd ${fmt(s.naqd)} · Uzcard ${fmt(s.uzcard)} · Humo ${fmt(s.humo)} · Click ${fmt(s.click)} · Nasiya ${fmt(s.nasiya)}`);
+    if (s.closedBy) L.push(`   Kunni yopdi: ${escHtml(s.closedBy)}`);
+  } else if (d.sales === null) {
+    L.push("💵 Savdo: <i>kun hali yopilmagan</i>");
+  }
+  L.push(`🛒 Nasiya berildi: <b>${m(d.debt.sum)}</b> (${d.debt.cnt} ta)`);
+  L.push(`✅ Nasiyadan qaytdi: <b>${m(d.pay.sum)}</b> (${d.pay.cnt} ta)`);
+  L.push(`💸 Chiqim: <b>${m(d.expense ?? d.cash.outSum)}</b>${d.cash.inSum ? `, boshqa kirim ${m(d.cash.inSum)}` : ""}`);
   L.push("");
   L.push(`📈 Jami qarz: <b>${m(d.totalDebt)}</b> (${d.debtors} ta qarzdor)`);
   L.push(`${net > 0 ? "🔺" : net < 0 ? "🔻" : "➖"} Bugun qarz ${net > 0 ? "oshdi" : net < 0 ? "kamaydi" : "o'zgarmadi"}${net ? `: <b>${m(Math.abs(net))}</b>` : ""}`);

@@ -260,7 +260,6 @@ function Portal({ data, onRefresh }: { data: Data; onRefresh: () => void }) {
 function HomeTab({ data, go, comingSoon }: { data: Data; go: (t: Tab) => void; comingSoon: (l: string) => void }) {
   const main = data.accounts[0];
   const balance = data.accounts.reduce((s, a) => s + a.balance, 0);
-  const name = data.user.firstName || main.name;
 
   const services: { label: string; icon: React.ElementType; onClick: () => void; soon?: boolean }[] = [
     { label: "Nasiya", icon: Wallet, onClick: () => go("nasiya") },
@@ -273,7 +272,7 @@ function HomeTab({ data, go, comingSoon }: { data: Data; go: (t: Tab) => void; c
 
   return (
     <main className="px-4 pt-4">
-      <h1 className="text-xl font-extrabold text-brand">Assalomu alaykum, {name}!</h1>
+      <h1 className="text-xl font-extrabold text-brand">Assalomu alaykum, hurmatli mijoz!</h1>
       <p className="mb-4 text-sm text-ink-soft">{data.shop.name} do'koniga xush kelibsiz</p>
 
       {/* Mijoz kartasi */}
@@ -282,7 +281,7 @@ function HomeTab({ data, go, comingSoon }: { data: Data; go: (t: Tab) => void; c
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-100">Mijoz kartasi</div>
-              <div className="mt-1 truncate text-lg font-extrabold">{main.name}</div>
+              <div className="mt-1 truncate text-lg font-extrabold">{data.shop.name} mijozi</div>
             </div>
             <div className="shrink-0 rounded-xl bg-white p-1">
               <BrandMark className="size-10" />
@@ -531,8 +530,7 @@ function PromoTab() {
 
 // ---------- Profil va do'kon ----------
 function ProfileTab({ data }: { data: Data }) {
-  const fullName = [data.user.firstName, data.user.lastName].filter(Boolean).join(" ");
-  const display = fullName || data.accounts[0].name;
+  const display = "Hurmatli mijoz";
   return (
     <main className="px-4 pt-4">
       <h1 className="mb-3 text-xl font-extrabold text-brand">Profil</h1>
@@ -540,19 +538,18 @@ function ProfileTab({ data }: { data: Data }) {
       <section className="mb-4 rounded-2xl border border-line bg-white p-4">
         <div className="flex items-center gap-3">
           <span className="grid size-12 place-items-center rounded-full bg-brand text-lg font-extrabold text-white">
-            {display.slice(0, 1).toUpperCase()}
+            <User size={22} />
           </span>
           <div className="min-w-0">
             <div className="truncate font-bold">{display}</div>
-            {data.user.username && <div className="truncate text-xs text-ink-faint">@{data.user.username}</div>}
+            <div className="truncate text-xs text-ink-faint">Telegram orqali ulangan</div>
           </div>
         </div>
         <div className="mt-4 divide-y divide-line border-t border-line">
           {data.accounts.map((a) => (
             <div key={a.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <div className="min-w-0">
-                <div className="truncate font-semibold">{a.name}</div>
-                <div className="text-xs text-ink-faint">Mijoz ID: {formatCode(a.code) || memberNumber(a.id)}</div>
+                <div className="font-semibold">Mijoz ID: {formatCode(a.code) || memberNumber(a.id)}</div>
               </div>
               <span className="shrink-0 text-xs text-ink-soft">{a.phone ?? ""}</span>
             </div>

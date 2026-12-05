@@ -18,6 +18,7 @@ const schema = z
     amount: z.number().int().positive().max(1_000_000_000_000),
     note: z.string().trim().max(200).optional(),
     sellerId: z.string().uuid().optional(), // kim berdi (sotuvchi)
+    method: z.enum(["naqd", "humo", "uzcard", "click"]).optional(), // to'lov usuli (faqat to'lovda)
     sms: z.boolean().optional(), // SMS yuborilsinmi (standart: ha). Telegram doim yuboriladi
     overpay: z.enum(["surplus", "cap"]).optional(),
     limitOk: z.boolean().optional(), // limitdan oshishini sotuvchi tasdiqladi
@@ -148,7 +149,7 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const { data: ins, error: insErr } = await db()
     .from("customer_txns")
     .upsert(
-      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit, cust_status: custStatus, seller_id: seller?.id ?? null, seller_name: seller?.name ?? null },
+      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit, cust_status: custStatus, method: v.type === "pay" ? (v.method ?? "naqd") : null, seller_id: seller?.id ?? null, seller_name: seller?.name ?? null },
       { onConflict: "id", ignoreDuplicates: true },
     )
     .select("id");

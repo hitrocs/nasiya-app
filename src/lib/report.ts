@@ -7,7 +7,10 @@ import { OVERDUE_DAYS } from "@/lib/debt";
 import { STATUS, type StatusKey } from "@/lib/status";
 
 const RISKY = ["kechiktiradi", "xavfli", "nasiya_yoq"];
+import { computeDay, emptyDay, groupFlows, ymd } from "@/lib/kassa";
 import {
+  getClosing,
+  getDailyFlows,
   countPhonesAddedSince,
   getAdminOverview,
   getCashStats,
@@ -21,7 +24,8 @@ import { tgSend } from "@/lib/telegram";
 
 export async function collectDailyReport(now = new Date()): Promise<DailyReportData> {
   const day = resolveRange("today", undefined, undefined, now);
-  const [ledger, cash, debt, ov, staff, txns, addedToday] = await Promise.all([
+  const today = ymd(now);
+  const [ledger, cash, debt, ov, staff, txns, addedToday, flowRows, closing] = await Promise.all([
     getLedgerStats(day.from, day.to),
     getCashStats(day.from, day.to),
     getDebtOverview(),
@@ -29,7 +33,11 @@ export async function collectDailyReport(now = new Date()): Promise<DailyReportD
     getStaffDayStats(day.from, day.to),
     getRecentCustomerTxns(day.from, day.to, 1000),
     countPhonesAddedSince(day.from),
+    getDailyFlows(today, today),
+    getClosing(today),
   ]);
+  const flows = groupFlows(flowRows).get(today) ?? emptyDay(today);
+  const k = computeDay(flows, closing);
 
   const byCustomer = new Map<string, { name: string; sum: number }>();
   for (const t of txns) {
@@ -52,6 +60,8 @@ export async function collectDailyReport(now = new Date()): Promise<DailyReportD
     staff,
     topDebt: [...byCustomer.values()].sort((a, b) => b.sum - a.sum).slice(0, 3),
     overLimit: txns.filter((t) => t.type === "debt" && t.over_limit).map((t) => ({ name: t.customerName, amount: t.amount })),
+    sales: k.closed && k.sales ? { total: k.total ?? 0, ...k.sales, closedBy: closing?.updated_by ?? closing?.closed_by ?? null } : null,
+    expense: k.expense,
     risky: txns
       .filter((t) => t.type === "debt" && t.cust_status && RISKY.includes(t.cust_status))
       .map((t) => ({ name: t.customerName, amount: t.amount, status: STATUS[t.cust_status as StatusKey].label })),

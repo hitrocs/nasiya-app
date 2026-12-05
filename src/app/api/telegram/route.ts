@@ -34,10 +34,11 @@ function safeEqual(a: string, b: string) {
   return d === 0;
 }
 
-function balanceLine(c: CustomerRow) {
+// Mijozga ism ishlatilmaydi (do'kon yozgan ism noto'g'ri yoki noqulay bo'lishi mumkin): bir nechta hisob bo'lsa, ID bilan ajratiladi
+function balanceLine(c: CustomerRow, many = false) {
   const b = c.balance;
   const v = b < 0 ? `Qarzingiz: <b>${fmt(-b)} so'm</b>` : b > 0 ? `Haqingiz: <b>${fmt(b)} so'm</b>` : "Qarzingiz yo'q ✅";
-  return `${esc(c.name)}\n${v}`;
+  return many && c.code ? `ID ${String(c.code).slice(0, 3)} ${String(c.code).slice(3)}\n${v}` : v;
 }
 
 async function needPhone(chatId: number) {
@@ -48,7 +49,7 @@ async function showDebt(chatId: number) {
   const list = await customersByChat(chatId);
   if (!list.length) return needPhone(chatId);
   const total = list.reduce((s, c) => s + c.balance, 0);
-  const body = list.map(balanceLine).join("\n\n");
+  const body = list.map((c) => balanceLine(c, list.length > 1)).join("\n\n");
   const foot =
     list.length > 1
       ? `\n\n──────────\nJami: <b>${total < 0 ? "qarz " + fmt(-total) : total > 0 ? "haq " + fmt(total) : "0"} so'm</b>`
@@ -106,7 +107,7 @@ async function linkCustomers(chatId: number, list: CustomerRow[]) {
     .from("customers")
     .update({ tg_chat_id: chatId, tg_linked_at: new Date().toISOString() })
     .in("id", list.map((x) => x.id));
-  const body = list.map(balanceLine).join("\n\n");
+  const body = list.map((c) => balanceLine(c, list.length > 1)).join("\n\n");
   await tgSend(chatId, `✅ <b>Ulandi!</b> Endi nasiya va to'lovlar haqida xabarlar shu yerga keladi.\n\n${body}`, NO_KEYBOARD);
   return tgSend(chatId, "Shaxsiy kabinetingiz tayyor 👇", cabinetInlineButton());
 }
@@ -188,7 +189,7 @@ async function handle(msg: TgMessage) {
   if (cmd === "/start") {
     const linked = await customersByChat(chatId);
     if (linked.length) {
-      await tgSend(chatId, `Assalomu alaykum${msg.from?.first_name ? ", " + esc(msg.from.first_name) : ""}! 👋`, NO_KEYBOARD);
+      await tgSend(chatId, "Assalomu alaykum, hurmatli mijoz! 👋", NO_KEYBOARD);
       return showDebt(chatId);
     }
     return tgSend(

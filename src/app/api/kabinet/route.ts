@@ -26,8 +26,8 @@ export async function POST(req: Request) {
       {
         ok: true,
         shop: { name: env.shopName(), phone: env.shopPhone() ?? null, address: env.shopAddress() ?? null, hours: env.shopHours() ?? null },
-        user: { firstName: v.user.first_name ?? "", lastName: v.user.last_name ?? "", username: v.user.username ?? null },
-        accounts: accounts.map((a) => ({ id: a.id, code: a.code, name: a.name, phone: a.phone, balance: a.balance, txnCount: a.txn_count, lastTxn: a.last_txn })),
+        user: { firstName: "", lastName: "", username: null }, // ism ishlatilmaydi: "hurmatli mijoz"
+        accounts: accounts.map((a) => ({ id: a.id, code: a.code, name: a.code ? `ID ${String(a.code).slice(0, 3)} ${String(a.code).slice(3)}` : "Hisob", phone: a.phone, balance: a.balance, txnCount: a.txn_count, lastTxn: a.last_txn })),
         txns: txns.map((t) => ({ id: t.id, customerId: t.customer_id, type: t.type, amount: t.amount, note: t.note, date: t.date })),
       },
       { headers: { "Cache-Control": "no-store" } },

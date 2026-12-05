@@ -4,24 +4,54 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertUser } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
+import { addDays, isYmd, ymd } from "@/lib/kassa";
+import { sendDailyReport } from "@/lib/report";
 
 const schema = z.object({
   id: z.string().min(8).max(64),
   type: z.enum(["in", "out"]),
   amount: z.number().int().positive().max(1_000_000_000_000),
   note: z.string().trim().max(200).optional(),
+  method: z.enum(["naqd", "humo", "uzcard", "click"]).default("naqd"),
+  category: z.enum(["tovar", "xojalik", "oylik", "ijara", "egasi", "boshqa"]).optional(),
+  day: z.string().optional(), // o'tgan kunga yozish (YYYY-MM-DD)
 });
+
+// Xodim bugun va kechaga yoza oladi, admin istalgan kunga
+function allowedDay(day: string, role: "admin" | "staff"): boolean {
+  if (role === "admin") return true;
+  const today = ymd();
+  return day === today || day === addDays(today, -1);
+}
 
 export async function addCashEntry(input: z.input<typeof schema>): Promise<{ ok: boolean; message: string }> {
   const user = await assertUser();
   const p = schema.safeParse(input);
   if (!p.success) return { ok: false, message: p.error.issues[0].message };
   const v = p.data;
+  if (v.type === "out" && !v.category) return { ok: false, message: "Chiqim turini tanlang" };
+  const today = ymd();
+  const day = v.day && isYmd(v.day) ? v.day : today;
+  if (day > today) return { ok: false, message: "Kelajak sanaga yozib bo'lmaydi" };
+  if (!allowedDay(day, user.role)) return { ok: false, message: "Xodim faqat bugun va kechaga yoza oladi" };
   const now = new Date().toISOString();
+  // O'tgan kunga yozilsa, o'sha kunning tushlik vaqti (Toshkent) bilan
+  const date = day === today ? now : new Date(`${day}T12:00:00+05:00`).toISOString();
   const { data, error } = await db()
     .from("cash_entries")
     .upsert(
-      { id: v.id, type: v.type, amount: v.amount, note: v.note ?? "", date: now, deleted: false, created_by: user.login, created_at: now },
+      {
+        id: v.id,
+        type: v.type,
+        amount: v.amount,
+        note: v.note ?? "",
+        date,
+        deleted: false,
+        created_by: user.login,
+        created_at: now,
+        method: v.method,
+        category: v.type === "out" ? v.category : null,
+      },
       { onConflict: "id", ignoreDuplicates: true },
     )
     .select("id");
@@ -38,4 +68,51 @@ export async function deleteCashEntry(id: string): Promise<{ ok: boolean; messag
   if (!data?.length) return { ok: false, message: "Amal topilmadi" };
   revalidatePath("/", "layout");
   return { ok: true, message: "O'chirildi" };
+}
+
+// ---------- Kun yopish ----------
+const amountField = z.number().int().min(0).max(1_000_000_000_000);
+const closingSchema = z.object({
+  day: z.string().refine(isYmd, "Sana noto'g'ri"),
+  opening_cash: amountField,
+  closing_cash: amountField,
+  humo: amountField,
+  uzcard: amountField,
+  click: amountField,
+  note: z.string().trim().max(300).optional(),
+});
+
+export async function saveClosing(input: z.input<typeof closingSchema>): Promise<{ ok: boolean; message: string }> {
+  const user = await assertUser();
+  const p = closingSchema.safeParse(input);
+  if (!p.success) return { ok: false, message: p.error.issues[0].message };
+  const v = p.data;
+  if (v.day > ymd()) return { ok: false, message: "Kelajak kunni yopib bo'lmaydi" };
+  if (!allowedDay(v.day, user.role)) return { ok: false, message: "Xodim faqat bugun va kechagi kunni yopa oladi" };
+
+  const { data: existing } = await db().from("daily_closings").select("day,closed_by").eq("day", v.day).maybeSingle();
+  const now = new Date().toISOString();
+  const row: Record<string, unknown> = {
+    day: v.day,
+    opening_cash: v.opening_cash,
+    closing_cash: v.closing_cash,
+    humo: v.humo,
+    uzcard: v.uzcard,
+    click: v.click,
+    note: v.note || null,
+    ...(existing ? { updated_by: user.login, updated_at: now } : { closed_by: user.login, closed_at: now }),
+  };
+  const { error } = await db().from("daily_closings").upsert(row, { onConflict: "day" });
+  if (error) return { ok: false, message: dbError(error).message };
+  revalidatePath("/", "layout");
+  if (!existing && v.day === ymd()) {
+    // Bugungi kun birinchi marta yopildi: hisobot guruhga darhol ketadi
+    try {
+      await sendDailyReport();
+    } catch {
+      // hisobot ketmasa ham kun yopilgan bo'lib qoladi
+    }
+    return { ok: true, message: "Kun yopildi. Hisobot Telegramga yuborildi" };
+  }
+  return { ok: true, message: existing ? "Kun yakuni yangilandi" : "Kun yopildi" };
 }

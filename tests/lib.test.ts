@@ -203,7 +203,11 @@ test("kunlik hisobot matni", async () => {
     topDebt: [{ name: "Vali <aka>", sum: 120_000 }],
     overLimit: [{ name: "Gani", amount: 90_000 }],
     risky: [{ name: "Sobir", amount: 40_000, status: "Xavfli" }],
+    sales: { total: 3_920_000, naqd: 2_600_000, humo: 600_000, uzcard: 300_000, click: 120_000, nasiya: 300_000, closedBy: "ali" },
+    expense: 1_400_000,
   });
+  assert.match(t, /Savdo \(aylanma\): 3\u00a0920\u00a0000 so'm/);
+  assert.match(t, /Kunni yopdi: ali/);
   assert.match(t, /Ogohlantirishga qaramay berilgan nasiya: 1 ta/);
   assert.match(t, /Sobir \(Xavfli\)/);
   assert.match(t, /Bugun qarz oshdi: <b>150 000 so'm<\/b>/);
@@ -237,4 +241,46 @@ test("mijoz ID formati", async () => {
   const { formatCode } = await import("../src/lib/format");
   assert.equal(formatCode(482913), "482 913");
   assert.equal(formatCode(null), "");
+});
+
+test("kassa: savdo, nasiya ikki marta hisoblanmaydi", async () => {
+  const { groupFlows, computeDay, emptyDay, ymd, addDays } = await import("../src/lib/kassa");
+  const flows = groupFlows([
+    { day: "2026-12-05", kind: "debt", method: null, category: null, total: 300_000, cnt: 5 },
+    { day: "2026-12-05", kind: "pay", method: "naqd", category: null, total: 200_000, cnt: 2 },
+    { day: "2026-12-05", kind: "pay", method: "humo", category: null, total: 50_000, cnt: 1 },
+    { day: "2026-12-05", kind: "out", method: "naqd", category: "tovar", total: 1_000_000, cnt: 3 },
+    { day: "2026-12-05", kind: "out", method: "click", category: "ijara", total: 400_000, cnt: 1 },
+    { day: "2026-12-05", kind: "in", method: "naqd", category: null, total: 100_000, cnt: 1 },
+  ]);
+  const f = flows.get("2026-12-05")!;
+  assert.equal(f.outByCategory.tovar, 1_000_000);
+  // yopilmagan kun: savdo noma'lum, nasiya ma'lum
+  const open = computeDay(f, null);
+  assert.equal(open.total, null);
+  assert.equal(open.nasiya, 300_000);
+  assert.equal(open.repaid, 250_000);
+  // yopilgan kun
+  const r = computeDay(f, {
+    day: "2026-12-05",
+    opening_cash: 500_000,
+    closing_cash: 2_400_000,
+    humo: 650_000, // 50 000 si nasiya to'lovi
+    uzcard: 300_000,
+    click: 120_000,
+    note: null,
+    closed_by: "ali",
+  });
+  // naqd = 2.4m - 0.5m + 1.0m (naqd chiqim) - 0.1m (boshqa kirim) - 0.2m (naqd nasiya to'lovi) = 2.6m
+  assert.equal(r.sales!.naqd, 2_600_000);
+  assert.equal(r.sales!.humo, 600_000);
+  assert.equal(r.total, 2_600_000 + 600_000 + 300_000 + 120_000 + 300_000);
+  assert.deepEqual(r.warnings, []);
+  // pul tushumi = 1.9m + 1.0m + 0.65m + 0.3m + 0.12m
+  assert.equal(r.cashIn, 3_970_000);
+  // noto'g'ri sanoq -> ogohlantirish
+  const bad = computeDay(emptyDay("2026-12-06"), { day: "2026-12-06", opening_cash: 900_000, closing_cash: 100_000, humo: 0, uzcard: 0, click: 0, note: null, closed_by: null });
+  assert.equal(bad.warnings.length, 1);
+  assert.equal(ymd(new Date("2026-12-05T20:00:00Z")), "2026-12-06"); // Toshkentda ertasi kun
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
 });
