@@ -1,13 +1,11 @@
 import Link from "next/link";
-import { BarChart3, ChevronLeft, ChevronRight, Info } from "lucide-react";
+import { ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, HandCoins, Info, ShoppingBag } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { fmt } from "@/lib/format";
 import { getCashEntries, getClosings, getDailyFlows } from "@/lib/queries";
 import { SALES_SERIES, SALE_CATEGORY, addDays, computeDay, dayLabel, emptyDay, groupFlows, isYmd, weekday, ymd } from "@/lib/kassa";
 import { CashList, KassaActions } from "@/components/cash-client";
 import { Donut } from "@/components/donut";
-import { BarChart } from "@/components/bar-chart";
-import { ZebraStripes } from "@/components/brand";
 
 export default async function KassaPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   await requireUser();
@@ -17,9 +15,7 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
   const isToday = day === today;
   const from = new Date(`${day}T00:00:00+05:00`);
   const to = new Date(from.getTime() + 86_400_000);
-  const weekFrom = addDays(day, -6);
-
-  const [rows, closings, entries] = await Promise.all([getDailyFlows(weekFrom, day), getClosings(weekFrom, day), getCashEntries(from, to, 300)]);
+  const [rows, closings, entries] = await Promise.all([getDailyFlows(day, day), getClosings(day, day), getCashEntries(from, to, 300)]);
   const grouped = groupFlows(rows);
   const byDay = new Map(closings.map((c) => [c.day, c]));
   const flows = grouped.get(day) ?? emptyDay(day);
@@ -29,9 +25,6 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
   const clicks = entries.filter((e) => e.type === "in" && e.category === SALE_CATEGORY);
   const ins = entries.filter((e) => e.type === "in" && e.category !== SALE_CATEGORY);
 
-  const week: string[] = [];
-  for (let x = weekFrom; x <= day; x = addDays(x, 1)) week.push(x);
-  const weekResults = week.map((x) => computeDay(grouped.get(x) ?? emptyDay(x), byDay.get(x)));
   const parts = SALES_SERIES.map(([key, label, color]) => ({
     key,
     label,
@@ -74,34 +67,17 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
         )}
       </div>
 
-      {/* Savdo */}
-      <div className="mb-3 overflow-hidden rounded-[1.5rem] bg-brand text-white shadow-lg shadow-brand/20">
-        <div className="p-5">
-          <div className="flex items-center justify-between text-sm font-medium text-brand-100">
-            <span>Kunlik savdo</span>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.closed ? "bg-white/15 text-white" : "bg-accent text-white"}`}>
-              {r.closed ? "Kun yopilgan" : "Ochiq"}
-            </span>
-          </div>
-          {r.closed ? (
-            <div className="tabular mt-1 text-4xl font-extrabold tracking-tight">
-              {fmt(r.total ?? 0)} <span className="text-lg font-medium text-brand-100">so'm</span>
-            </div>
-          ) : (
-            <div className="mt-1 text-2xl font-extrabold">Kun hali yopilmagan</div>
-          )}
-          <div className="mt-1 text-xs text-brand-100">
-            {r.closed
-              ? `Yopdi: ${closing?.updated_by ?? closing?.closed_by ?? "—"}`
-              : "Kun oxirida kassadagi naqdni sanang, Humo va Uzcard jamini kiriting"}
-          </div>
-        </div>
-        <ZebraStripes className="h-2.5" />
-      </div>
-
       {/* Kunlik hisobot */}
       <section className="mb-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-        <h2 className="mb-3 font-semibold text-slate-800">{isToday ? "Bugungi hisobot" : "Kunlik hisobot"}</h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-semibold text-slate-800">{isToday ? "Bugungi hisobot" : "Kunlik hisobot"}</h2>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.closed ? "bg-brand-50 text-brand-700" : "bg-accent-50 text-accent-800"}`}
+            title={r.closed ? `Yopdi: ${closing?.updated_by ?? closing?.closed_by ?? "—"}` : undefined}
+          >
+            {r.closed ? `Yopilgan · ${closing?.updated_by ?? closing?.closed_by ?? ""}` : "Kun ochiq"}
+          </span>
+        </div>
         <Donut parts={parts} centerLabel={r.closed ? "jami savdo" : "hozircha"} empty="hali yo'q" />
         {!r.closed && <p className="mt-3 text-xs text-slate-500">Naqd, Uzcard va Humo kun yopilganda qo'shiladi. Click kun davomida yig'ilib boradi.</p>}
         {r.warnings.map((w) => (
@@ -109,13 +85,13 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
             {w}
           </p>
         ))}
-        <div className="mt-4 grid grid-cols-3 divide-x divide-slate-100 rounded-xl bg-slate-50 py-2.5 text-center">
-          <Stat label="Nasiyaga berildi" value={fmt(r.nasiya)} tone="text-debt-600" />
-          <Stat label="Nasiya to'landi" value={fmt(r.repaid)} tone="text-brand-600" />
-          <Stat label="Chiqim" value={(r.expense ? "−" : "") + fmt(r.expense)} tone="text-debt-600" />
-        </div>
-        {r.repaid > 0 && r.closed && <p className="mt-2 text-[11px] text-slate-400">Nasiya to'lovlari savdo ichida (naqd kassada, karta terminalda).</p>}
       </section>
+
+      <div className="mb-3 space-y-2">
+        <Stat icon={<ShoppingBag size={20} />} label="Nasiyaga berildi" value={fmt(r.nasiya)} cls="bg-debt-50 text-debt-700" />
+        <Stat icon={<HandCoins size={20} />} label="Nasiya to'landi" value={fmt(r.repaid)} cls="bg-brand-50 text-brand-700" />
+        <Stat icon={<ArrowUpRight size={20} />} label="Chiqim" value={(r.expense ? "−" : "") + fmt(r.expense)} cls="bg-accent-50 text-accent-900" />
+      </div>
 
       {r.closed && closing && (
         <div className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-4 text-sm shadow-sm">
@@ -129,21 +105,6 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
       )}
 
       <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} />
-
-      {/* So'nggi 7 kun */}
-      <section className="mb-5 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-        <Link href="/kassa/dinamika" className="mb-2 flex items-center justify-between">
-          <h2 className="font-semibold text-slate-800">So'nggi 7 kun</h2>
-          <ChevronRight size={18} className="text-slate-400" />
-        </Link>
-        <BarChart
-          labels={week.map((x) => dayLabel(x).slice(0, 5))}
-          series={SALES_SERIES.map(([key, label, color]) => ({ key, label, color }))}
-          values={weekResults.map((x) => (x.sales ? { ...x.sales } : null))}
-          height={150}
-          emptyHint="Yopilgan kun yo'q"
-        />
-      </section>
 
       {clicks.length > 0 && (
         <>
@@ -188,11 +149,14 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
+function Stat({ icon, label, value, cls }: { icon: React.ReactNode; label: string; value: string; cls: string }) {
   return (
-    <div className="px-1">
-      <div className={`tabular text-[15px] font-bold ${tone}`}>{value}</div>
-      <div className="text-[11px] leading-tight text-slate-500">{label}</div>
+    <div className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 ${cls}`}>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/70">{icon}</span>
+      <span className="flex-1 text-[15px] font-semibold">{label}</span>
+      <span className="tabular whitespace-nowrap text-xl font-extrabold">
+        {value} <span className="text-sm font-semibold opacity-70">so'm</span>
+      </span>
     </div>
   );
 }
