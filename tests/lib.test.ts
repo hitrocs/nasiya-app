@@ -232,3 +232,9 @@ test("mijoz statusi va nasiya darvozasi", async () => {
   assert.equal(debtGate("kechiktiradi", "staff"), "confirm");
   assert.equal(debtGate("ishonchli", "staff"), "ok");
 });
+
+test("mijoz ID formati", async () => {
+  const { formatCode } = await import("../src/lib/format");
+  assert.equal(formatCode(482913), "482 913");
+  assert.equal(formatCode(null), "");
+});

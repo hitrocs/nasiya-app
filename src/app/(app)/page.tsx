@@ -39,9 +39,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="tabular mt-1.5 text-4xl font-extrabold tracking-tight">
             {fmt(overview.totalDebt)} <span className="text-lg font-medium text-brand-100">so'm</span>
           </div>
-          {overview.totalCredit > 0 && (
-            <div className="mt-2 text-xs text-brand-100">Haqdorlar: +{fmt(overview.totalCredit)} so'm</div>
-          )}
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand-100">
+            {overview.totalCredit > 0 && <span>Haqdorlar: +{fmt(overview.totalCredit)} so'm</span>}
+            {ov && ov.overdueCnt > 0 && (
+              <Link href="/customers?f=overdue" className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 font-semibold text-white">
+                <Clock size={12} /> {OVERDUE_DAYS}+ kun: {ov.overdueCnt} ta · {fmt(ov.overdueSum)}
+              </Link>
+            )}
+          </div>
         </div>
         <ZebraStripes className="h-2.5" />
       </div>
@@ -63,7 +68,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </Link>
       </div>
 
-      {ov && <ControlCards ov={ov} />}
 
       <HomeActions />
 
@@ -127,19 +131,4 @@ function RecentList({ recent }: { recent: Recent }) {
   );
 }
 
-type Overview = Awaited<ReturnType<typeof getAdminOverview>>;
 
-// Muddati o'tgan qarz kartasi
-function ControlCards({ ov }: { ov: Overview }) {
-  return (
-    <Link href="/customers?f=overdue" className="mb-5 block rounded-2xl border border-debt-200 bg-white p-4 shadow-sm active:bg-slate-50">
-      <div className="mb-1 flex items-center justify-between text-sm">
-        <span className="flex items-center gap-1.5 font-semibold text-debt-700">
-          <Clock size={16} /> {OVERDUE_DAYS}+ kun to'lamagan
-        </span>
-        <span className="text-xs text-slate-400">{ov.overdueCnt} ta</span>
-      </div>
-      <div className="tabular text-xl font-extrabold text-debt-600">{fmt(ov.overdueSum)} so'm</div>
-    </Link>
-  );
-}

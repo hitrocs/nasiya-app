@@ -1,7 +1,8 @@
 import { db } from "@/lib/supabase";
 import { env } from "@/lib/env";
 import { fmt, fmtDate, fmtTime, phoneDigits } from "@/lib/format";
-import { customersByChat, customersByPhone } from "@/lib/queries";
+import { customersByChat, customersByPhone, getCustomerByCode } from "@/lib/queries";
+import { parseCustomerStartParam } from "@/lib/customer-link";
 import { cabinetInlineButton, cabinetUrl, esc, tgSend } from "@/lib/telegram";
 import { parseAdminLinkCode } from "@/lib/report";
 import type { CustomerRow } from "@/lib/types";
@@ -40,7 +41,7 @@ function balanceLine(c: CustomerRow) {
 }
 
 async function needPhone(chatId: number) {
-  return tgSend(chatId, "Avval do'kondagi telefon raqamingizni yuboring.", ASK_PHONE);
+  return tgSend(chatId, "Avval do'kondagi telefon raqamingizni yuboring yoki 6 xonali mijoz ID'ingizni yozing.", ASK_PHONE);
 }
 
 async function showDebt(chatId: number) {
@@ -97,13 +98,52 @@ async function linkByContact(msg: TgMessage) {
       { reply_markup: { remove_keyboard: true } },
     );
   }
+  return linkCustomers(chatId, found);
+}
+
+async function linkCustomers(chatId: number, list: CustomerRow[]) {
   await db()
     .from("customers")
     .update({ tg_chat_id: chatId, tg_linked_at: new Date().toISOString() })
-    .in("id", found.map((x) => x.id));
-  const body = found.map(balanceLine).join("\n\n");
+    .in("id", list.map((x) => x.id));
+  const body = list.map(balanceLine).join("\n\n");
   await tgSend(chatId, `✅ <b>Ulandi!</b> Endi nasiya va to'lovlar haqida xabarlar shu yerga keladi.\n\n${body}`, NO_KEYBOARD);
   return tgSend(chatId, "Shaxsiy kabinetingiz tayyor 👇", cabinetInlineButton());
+}
+
+const MAX_FAILED_PER_DAY = 5;
+
+// Mijoz 6 xonali ID'ni qo'lda yozdi. Suiiste'molga qarshi: kuniga 5 ta noto'g'ri urinish,
+// boshqa Telegramga ulangan hisobga ID orqali ulanib bo'lmaydi.
+async function linkByCode(chatId: number, code: number) {
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const { count } = await db()
+    .from("tg_link_attempts")
+    .select("id", { count: "exact", head: true })
+    .eq("chat_id", chatId)
+    .eq("ok", false)
+    .gte("at", since);
+  if ((count ?? 0) >= MAX_FAILED_PER_DAY) {
+    return tgSend(chatId, "Juda ko'p noto'g'ri urinish. Ertaga qayta urinib ko'ring yoki telefon raqamingizni yuboring.", ASK_PHONE);
+  }
+  const c = await getCustomerByCode(code);
+  const ok = !!c && (c.tg_chat_id == null || c.tg_chat_id === chatId);
+  await db().from("tg_link_attempts").insert({ chat_id: chatId, ok });
+  if (!c) {
+    const left = MAX_FAILED_PER_DAY - (count ?? 0) - 1;
+    return tgSend(chatId, `Bunday mijoz ID topilmadi. ID'ni tekshirib qayta yozing${left > 0 ? ` (yana ${left} ta urinish)` : ""}.`);
+  }
+  if (!ok) {
+    return tgSend(chatId, "Bu hisob boshqa Telegram'ga ulangan. Do'kondan ulanish havolasini so'rang.");
+  }
+  return linkCustomers(chatId, [c]);
+}
+
+// Do'kon bergan imzoli havola (QR yoki SMS): to'g'ridan-to'g'ri ulaydi
+async function linkByShopLink(chatId: number, code: number) {
+  const c = await getCustomerByCode(code);
+  if (!c) return tgSend(chatId, "Havola eskirgan: mijoz topilmadi. Do'konga murojaat qiling.");
+  return linkCustomers(chatId, [c]);
 }
 
 async function handle(msg: TgMessage) {
@@ -133,6 +173,18 @@ async function handle(msg: TgMessage) {
     );
   }
 
+  // Do'kon bergan havola: /start c<ID>_<imzo>
+  const startArg = cmd === "/start" ? text.split(/\s+/)[1] : undefined;
+  if (startArg?.startsWith("c")) {
+    const code = parseCustomerStartParam(startArg);
+    if (code) return linkByShopLink(chatId, code);
+    return tgSend(chatId, "Havola noto'g'ri. Do'kondan yangi havola so'rang yoki telefon raqamingizni yuboring.", ASK_PHONE);
+  }
+
+  // 6 xonali mijoz ID qo'lda yozildi
+  const idMatch = /^(\d{3})\s?(\d{3})$/.exec(text);
+  if (idMatch) return linkByCode(chatId, Number(idMatch[1] + idMatch[2]));
+
   if (cmd === "/start") {
     const linked = await customersByChat(chatId);
     if (linked.length) {
@@ -141,7 +193,7 @@ async function handle(msg: TgMessage) {
     }
     return tgSend(
       chatId,
-      `Assalomu alaykum! 👋\n<b>${esc(env.shopName())}</b> mijozlar botiga xush kelibsiz.\n\nBu yerda qarzingizni ko'rasiz va har bir nasiya hamda to'lov haqida xabar olasiz. Boshlash uchun do'kondagi telefon raqamingizni yuboring 👇`,
+      `Assalomu alaykum! 👋\n<b>${esc(env.shopName())}</b> mijozlar botiga xush kelibsiz.\n\nBu yerda qarzingizni ko'rasiz va har bir nasiya hamda to'lov haqida xabar olasiz. Boshlash uchun do'kondagi telefon raqamingizni yuboring 👇\n\nYoki <b>6 xonali mijoz ID</b>'ingizni yozing (do'kondan so'rang).`,
       ASK_PHONE,
     );
   }

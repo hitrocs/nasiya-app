@@ -11,6 +11,7 @@ export interface CabTxn {
 
 export interface CabAccount {
   id: string;
+  code?: number | null;
   name: string;
   phone: string | null;
   balance: number; // manfiy = qarz

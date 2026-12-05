@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Phone, Send } from "lucide-react";
+import { ArrowLeft, Phone } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getCustomer, getCustomerTxns, getDefaultCreditLimit } from "@/lib/queries";
 import { ageLevel, debtAgeDays, effectiveLimit } from "@/lib/debt";
 import { autoStatus, customerStatus } from "@/lib/status";
 import { StatusBadge } from "@/components/status-badge";
+import { BotLinkCard } from "@/components/bot-link-card";
+import { customerBotUrl } from "@/lib/customer-link";
+import { env } from "@/lib/env";
+import QRCode from "qrcode";
 import { fmt, fmtDate, isValidPhone, signed } from "@/lib/format";
 import { CustomerActions, TxnHistory } from "@/components/customer-detail-client";
 import { Card } from "@/components/ui";
@@ -22,6 +26,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const overLimit = limit != null && debt > limit;
   const status = customerStatus(c);
   const auto = autoStatus(c);
+  const botUrl = c.code ? customerBotUrl(c.code) : null;
+  const qrSvg = botUrl
+    ? await QRCode.toString(botUrl, { type: "svg", errorCorrectionLevel: "M", margin: 0, color: { dark: "#04503b", light: "#ffffff" } })
+    : null;
 
   const tone = c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-400";
   const label = c.balance < 0 ? "Nasiya (qarzdor)" : c.balance > 0 ? "Haqdor" : "Balans";
@@ -35,7 +43,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       <Card className="mb-5">
         <div className="grid grid-cols-[1fr_auto] items-start gap-2">
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold">{c.name}</h1>
+            <h1 className="break-words text-xl font-bold">{c.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <StatusBadge status={status} days={age} size="md" />
               {c.status_override && <span className="text-[11px] text-slate-400">qo'lda qo'yilgan</span>}
@@ -47,11 +55,6 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </a>
             ) : (
               <div className="mt-1 text-sm font-medium text-accent-700">Telefon raqami kiritilmagan</div>
-            )}
-            {c.tg_chat_id && (
-              <div className="mt-1 flex items-center gap-1.5 text-xs text-sky-600">
-                <Send size={12} /> Telegram botga ulangan
-              </div>
             )}
             {c.note && <div className="mt-1 text-sm text-slate-400">{c.note}</div>}
           </div>
@@ -101,6 +104,16 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </div>
         )}
       </Card>
+
+      <BotLinkCard
+        customerId={c.id}
+        code={c.code}
+        url={botUrl}
+        qrSvg={qrSvg}
+        linked={c.tg_chat_id != null}
+        hasPhone={isValidPhone(c.phone)}
+        botName={env.tgUsername() ?? null}
+      />
 
       <h2 className="mb-2 font-semibold text-slate-700">Tarix</h2>
       <TxnHistory txns={txns} />

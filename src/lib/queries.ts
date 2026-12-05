@@ -30,6 +30,7 @@ function mapCustomer(r: Record<string, unknown>): CustomerRow {
     pay_count: num(r.pay_count),
     status_override: (r.status_override as string | null) ?? null,
     status_note: (r.status_note as string | null) ?? null,
+    code: r.code == null ? null : num(r.code),
   };
 }
 
@@ -85,7 +86,7 @@ export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30, ty
 export async function listCustomers(): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note,code")
     .order("name", { ascending: true })
     .limit(5000);
   if (error) throw dbError(error);
@@ -95,7 +96,7 @@ export async function listCustomers(): Promise<CustomerRow[]> {
 export async function getCustomer(id: string): Promise<CustomerRow | null> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note,code")
     .eq("id", id)
     .maybeSingle();
   if (error) throw dbError(error);
@@ -123,7 +124,10 @@ export async function searchCustomers(q: string, limit = 8): Promise<CustomerLit
   if (!term) return [];
   const digits = phoneDigits(term);
   let query = db().from("customer_summary").select("id,name,phone,balance,tg_chat_id,last_pay,first_txn,pay_count,status_override");
-  if (digits.length >= 4 && !/[a-zA-Z]/.test(term)) {
+  if (/^\d{6}$/.test(term)) {
+    // 6 xonali raqam: mijoz ID yoki telefon qismi
+    query = query.or(`code.eq.${term},phone_digits.ilike.%${digits}%`);
+  } else if (digits.length >= 4 && !/[a-zA-Z]/.test(term)) {
     query = query.or(`name.ilike.%${escapeLike(term)}%,phone_digits.ilike.%${digits}%`);
   } else {
     query = query.ilike("name", `%${escapeLike(term)}%`);
@@ -158,7 +162,7 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
   if (!ids.length) return [];
   const res = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note,code")
     .in("id", ids);
   if (res.error) throw dbError(res.error);
   return (res.data ?? []).map(mapCustomer);
@@ -167,7 +171,7 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
 export async function customersByChat(chatId: number): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note,code")
     .eq("tg_chat_id", chatId);
   if (error) throw dbError(error);
   return (data ?? []).map(mapCustomer);
@@ -307,4 +311,14 @@ export async function listSellers(activeOnly = true): Promise<Seller[]> {
   const { data, error } = await q;
   if (error) throw dbError(error);
   return (data ?? []) as Seller[];
+}
+
+export async function getCustomerByCode(code: number): Promise<CustomerRow | null> {
+  const { data, error } = await db()
+    .from("customer_summary")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit,pay_count,status_override,status_note,code")
+    .eq("code", code)
+    .maybeSingle();
+  if (error) throw dbError(error);
+  return data ? mapCustomer(data) : null;
 }

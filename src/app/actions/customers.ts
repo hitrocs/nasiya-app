@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertUser, isAdmin } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
-import { formatPhone, isValidPhone } from "@/lib/format";
+import { formatPhone, isValidPhone, toE164 } from "@/lib/format";
+import { customerBotUrl } from "@/lib/customer-link";
+import { env } from "@/lib/env";
+import { shopTitle } from "@/lib/messages";
+import { sendSms } from "@/lib/sms";
 import { getCustomer, getCustomerLite, searchCustomers } from "@/lib/queries";
 import type { CustomerLite } from "@/lib/types";
 
@@ -132,4 +136,31 @@ export async function setCustomerStatus(id: string, input: z.input<typeof status
   if (!data?.length) return { ok: false, error: "Mijoz topilmadi" };
   revalidatePath("/", "layout");
   return { ok: true, id, message: status ? "Status o'rnatildi" : "Status avtomatikka qaytarildi" };
+}
+
+// Mijozga botga ulanish havolasini SMS orqali yuborish (admin va xodim)
+export async function sendBotLinkSms(id: string): Promise<{ ok: boolean; message: string }> {
+  await assertUser();
+  const c = await getCustomer(String(id));
+  if (!c || !c.code) return { ok: false, message: "Mijoz topilmadi" };
+  const phone = toE164(c.phone);
+  if (!phone) return { ok: false, message: "Mijozning telefon raqami kiritilmagan" };
+  const url = customerBotUrl(c.code);
+  if (!url) return { ok: false, message: "Telegram bot sozlanmagan" };
+  const body = `${shopTitle(env.shopName())} do'koni: nasiyangizni Telegramda kuzating. Ulanish: ${url}`;
+  const r = await sendSms(phone, body);
+  try {
+    await db().from("notifications").insert({
+      customer_id: c.id,
+      txn_id: null,
+      channel: "sms",
+      to_address: phone,
+      body,
+      status: r.ok ? "sent" : "failed",
+      error: r.error ?? null,
+    });
+  } catch {
+    // jurnal yozilmasa ham davom etamiz
+  }
+  return r.ok ? { ok: true, message: "Havola SMS orqali yuborildi" } : { ok: false, message: r.error ?? "SMS yuborilmadi" };
 }

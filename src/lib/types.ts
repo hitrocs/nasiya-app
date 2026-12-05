@@ -16,6 +16,7 @@ export interface CustomerRow {
   pay_count: number;
   status_override: string | null; // admin qo'lda qo'ygan status
   status_note: string | null;
+  code: number | null; // 6 xonali mijoz ID
 }
 
 export interface CustomerLite {

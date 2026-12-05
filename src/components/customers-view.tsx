@@ -49,7 +49,12 @@ export function CustomersView({
     const term = q.trim().toLowerCase();
     if (term) {
       const digits = phoneDigits(term);
-      l = l.filter((c) => c.name.toLowerCase().includes(term) || (digits.length >= 3 && phoneDigits(c.phone).includes(digits)));
+      l = l.filter(
+        (c) =>
+          c.name.toLowerCase().includes(term) ||
+          (digits.length >= 3 && phoneDigits(c.phone).includes(digits)) ||
+          (digits.length === 6 && String(c.code ?? "") === digits),
+      );
     }
     if (sort === "debtors") l = l.filter((c) => c.balance < 0);
     // Raqami yo'qlar: eng katta qarzdorlar birinchi (avval ulardan raqam so'raladi)
@@ -134,8 +139,8 @@ export function CustomersView({
             className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white px-4 py-3 shadow-sm active:bg-slate-50"
           >
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="truncate font-semibold">{c.name}</span>
+              <div className="flex items-start gap-2">
+                <span className="break-words font-semibold">{c.name}</span>
                 {c.tg_chat_id && <Send size={13} className="shrink-0 text-sky-500" aria-label="Telegram ulangan" />}
               </div>
               <div className="truncate text-xs text-slate-400">

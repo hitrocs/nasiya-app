@@ -136,3 +136,6 @@ export function parseAmount(raw: string | number): number {
   const n = typeof raw === "number" ? raw : parseInt(String(raw).replace(/\D/g, ""), 10);
   return Number.isSafeInteger(n) && n > 0 && n <= 1_000_000_000_000 ? n : 0;
 }
+
+// Mijoz ID: 482913 -> "482 913"
+export const formatCode = (code: number | null | undefined) => (code ? `${String(code).slice(0, 3)} ${String(code).slice(3)}` : "");
