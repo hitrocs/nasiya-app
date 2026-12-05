@@ -49,7 +49,7 @@ export async function notifyCustomer(i: NotifyInput): Promise<NotifyOutcome> {
 
   if (i.customer.tg_chat_id) {
     const body = buildTelegramText(msgInput(i), env.shopName());
-    const r = await tgSend(i.customer.tg_chat_id, body, cabinetInlineButton("Kabinetni ochish"));
+    const r = await tgSend(i.customer.tg_chat_id, body, cabinetInlineButton("Batafsil", "nasiya"));
     await logNotification({
       customer_id: i.customer.id,
       txn_id: i.txnId,

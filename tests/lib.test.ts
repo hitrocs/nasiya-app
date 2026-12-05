@@ -92,31 +92,51 @@ test("xodim o'chirish huquqi: faqat o'zi, 15 daqiqa ichida", () => {
   assert.equal(canStaffDelete("ali", { created_by: "ali", created_at: null }, now), false);
 });
 
-test("SMS matni: ASCII, 160 belgidan oshmaydi", () => {
-  const base = { customerName: "Abdulaziz Karimov", date: "2026-12-04T09:30:00Z", note: "" };
-  const debt = buildSmsText({ ...base, type: "debt", amount: 150000, balanceAfter: -1250000 }, "Smart Market");
-  assert.match(debt, /Nasiya \+150 000 so'm/);
-  assert.match(debt, /Jami qarz: 1 250 000 so'm/);
-  assert.ok(debt.startsWith("Smart Market: Abdulaziz,"));
-  assert.ok(debt.length <= 160, `uzun: ${debt.length}`);
-  assert.ok(/^[\x20-\x7E]+$/.test(debt), "ASCII bo'lmagan belgi bor: " + debt);
+test("SMS matni: buyurtmachi bergan shablon bo'yicha", () => {
+  // 05.12.2026 12:30 Toshkent = 07:30 UTC
+  const base = { customerName: "Dilnoza", date: "2026-12-05T07:30:00Z" };
+  assert.equal(
+    buildSmsText({ ...base, type: "debt", amount: 45000, balanceAfter: -185000 }, "BESHCHINOR"),
+    "Beshchinor do'konidan 45 000 so'mlik xarid nasiyaga yozildi.\nJami qarzingiz: 185 000 so'm\n\nSana: 05.12.2026 12:30",
+  );
+  assert.equal(
+    buildSmsText({ ...base, type: "pay", amount: 100000, balanceAfter: -85000, note: "naqd" }, "BESHCHINOR"),
+    "Beshchinor do'koni:\n100 000 so'm to'lovingiz qabul qilindi. Qolgan qarzingiz: 85 000 so'm.\n\nIzoh: naqd\nSana: 05.12.2026 12:30",
+  );
+  assert.equal(
+    buildSmsText({ ...base, type: "pay", amount: 85000, balanceAfter: 0 }, "BESHCHINOR"),
+    "Beshchinor do'koni:\n85 000 so'm to'lovingiz qabul qilindi. Qarzingiz to'liq yopildi. Rahmat!\n\nSana: 05.12.2026 12:30",
+  );
+  // haqdor: oxirida "Haqqingiz"
+  assert.equal(
+    buildSmsText({ ...base, type: "pay", amount: 100000, balanceAfter: -15000 + 30000 }, "BESHCHINOR"),
+    "Beshchinor do'koni:\n100 000 so'm to'lovingiz qabul qilindi. Haqqingiz: 15 000 so'm.\n\nSana: 05.12.2026 12:30",
+  );
+  assert.match(buildSmsText({ ...base, type: "debt", amount: 5000, balanceAfter: 10000 }, "BESHCHINOR"), /\nHaqqingiz: 10 000 so'm\n/);
 
-  const pay = buildSmsText({ ...base, type: "pay", amount: 50000, balanceAfter: 0 }, "Smart Market");
-  assert.match(pay, /To'lov 50 000 so'm qabul qilindi/);
-  assert.match(pay, /Qarzingiz yo'q/);
-  const credit = buildSmsText({ ...base, type: "pay", amount: 80000, balanceAfter: 30000 }, "Smart Market");
-  assert.match(credit, /Haqingiz: 30 000 so'm/);
+  // kirilcha qisqa izoh lotinga o'giriladi
+  const cyr = buildSmsText({ ...base, type: "debt", amount: 45000, balanceAfter: -185000, note: "Нон, гўшт" }, "BESHCHINOR");
+  assert.match(cyr, /Izoh: Non, go'sht\n/);
+  assert.ok(/^[\x20-\x7E\n]+$/.test(cyr), "lotin bo'lmagan belgi bor: " + cyr);
+  // uzun izoh sig'masa butunlay tushib qoladi
+  const long = buildSmsText({ ...base, type: "pay", amount: 12_500_000, balanceAfter: -125_450_000, note: "x".repeat(90) }, "BESHCHINOR");
+  assert.ok(long.length <= 160, `uzun: ${long.length}`);
+  assert.ok(!long.includes("Izoh"));
 });
 
-test("Telegram matni: HTML qochirilgan", () => {
+test("Telegram matni: SMS bilan bir xil mazmun, HTML qochirilgan", () => {
   const t = buildTelegramText(
-    { customerName: "A<b>li", type: "debt", amount: 1000, note: "<script>", date: "2026-12-04T09:30:00Z", balanceAfter: -1000 },
-    "Do'kon & Ko",
+    { customerName: "A<b>li", type: "debt", amount: 45000, note: "<script>", date: "2026-12-05T07:30:00Z", balanceAfter: -185000 },
+    "BESHCHINOR",
   );
   assert.ok(!t.includes("<script>"));
-  assert.ok(t.includes("A&lt;b&gt;li"));
-  assert.ok(t.includes("Do'kon &amp; Ko"));
-  assert.ok(t.includes(`Jami qarz: <b>1${NB}000 so'm</b>`));
+  assert.ok(t.includes("&lt;script&gt;"));
+  assert.ok(t.includes(`Beshchinor do'konidan <b>45${NB}000 so'm</b>lik xarid nasiyaga yozildi.`));
+  assert.ok(t.includes(`Jami qarzingiz: <b>185${NB}000 so'm</b>`));
+  assert.ok(t.includes("Sana: 05.12.2026 12:30"));
+  const noNote = buildTelegramText({ customerName: "X", type: "pay", amount: 1000, date: "2026-12-05T07:30:00Z", balanceAfter: 0 }, "BESHCHINOR");
+  assert.ok(!noNote.includes("Izoh"));
+  assert.ok(noNote.includes("Qarzingiz to'liq yopildi. Rahmat!"));
 });
 
 test("moizvonki manzili", async () => {

@@ -37,13 +37,13 @@ export function tgSend(chatId: number, html: string, extra: Record<string, unkno
 }
 
 // Kabinetni ochadigan tugmalar (faqat shaxsiy chatda ishlaydi)
-export function cabinetUrl(): string | null {
+export function cabinetUrl(tab?: "nasiya" | "aksiya" | "profil"): string | null {
   const base = env.appUrl();
-  return base ? `${base}/kabinet` : null;
+  return base ? `${base}/kabinet${tab ? `?tab=${tab}` : ""}` : null;
 }
 
-export function cabinetInlineButton(text = "🏠 Shaxsiy kabinet") {
-  const url = cabinetUrl();
+export function cabinetInlineButton(text = "🏠 Shaxsiy kabinet", tab?: "nasiya" | "aksiya" | "profil") {
+  const url = cabinetUrl(tab);
   return url ? { reply_markup: { inline_keyboard: [[{ text, web_app: { url } }]] } } : {};
 }
 

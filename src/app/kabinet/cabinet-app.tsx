@@ -169,8 +169,20 @@ function TopBar({ onRefresh }: { onRefresh?: () => void }) {
 }
 
 // ---------- Asosiy qobiq: bo'limlar ----------
+const TABS: Tab[] = ["home", "nasiya", "aksiya", "profil"];
+
+// Bot tugmasi ?tab=nasiya bilan ochsa, to'g'ridan-to'g'ri shu bo'lim
+function initialTab(): Tab {
+  try {
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    return t && TABS.includes(t) ? t : "home";
+  } catch {
+    return "home";
+  }
+}
+
 function Portal({ data, onRefresh }: { data: Data; onRefresh: () => void }) {
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [soon, setSoon] = useState<string | null>(null);
 
   const go = useCallback((t: Tab) => {

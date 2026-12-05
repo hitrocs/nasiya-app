@@ -51,7 +51,7 @@ async function showDebt(chatId: number) {
     list.length > 1
       ? `\n\n──────────\nJami: <b>${total < 0 ? "qarz " + fmt(-total) : total > 0 ? "haq " + fmt(total) : "0"} so'm</b>`
       : "";
-  return tgSend(chatId, `💰 <b>Hisobingiz</b>\n\n${body}${foot}`, cabinetInlineButton("Batafsil: kabinet"));
+  return tgSend(chatId, `💰 <b>Hisobingiz</b>\n\n${body}${foot}`, cabinetInlineButton("Batafsil", "nasiya"));
 }
 
 async function showHistory(chatId: number) {
@@ -69,7 +69,7 @@ async function showHistory(chatId: number) {
     const sign = t.type === "debt" ? "🔴 −" : "🟢 +";
     return `${sign}${fmt(Number(t.amount))} so'm · ${fmtDate(t.date)} ${fmtTime(t.date)}${t.note ? " · " + esc(String(t.note)) : ""}`;
   });
-  return tgSend(chatId, `📜 <b>Oxirgi 10 ta amal</b>\n\n${lines.join("\n")}`, cabinetInlineButton("Butun tarix: kabinet"));
+  return tgSend(chatId, `📜 <b>Oxirgi 10 ta amal</b>\n\n${lines.join("\n")}`, cabinetInlineButton("Butun tarix", "nasiya"));
 }
 
 async function openCabinet(chatId: number) {

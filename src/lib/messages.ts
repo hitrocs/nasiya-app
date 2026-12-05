@@ -1,5 +1,6 @@
 // Xabar matnlari: sof funksiyalar (testlanadi). Server modullariga bog'liq emas.
-import { fmt, fmtDate, fmtShortDate, fmtTime } from "./format";
+// SMS va Telegram bir xil mazmunda: Telegramda faqat formatlash va "Batafsil" tugmasi qo'shiladi.
+import { fmt, fmtDate, fmtTime } from "./format";
 
 export interface MessageInput {
   customerName: string;
@@ -10,43 +11,102 @@ export interface MessageInput {
   balanceAfter: number; // manfiy = nasiya
 }
 
+export const SMS_MAX = 160;
+
 export const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
-const plain = (s: string) => s.replace(/[  ]/g, " ");
+// "BESHCHINOR" -> "Beshchinor" (matnda shunday yoziladi)
+export function shopTitle(shop: string): string {
+  const s = shop.trim();
+  return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s;
+}
 
-// SMS: qisqa va ASCII. Apostrof oddiy ' bo'lishi shart, aks holda SMS 70 belgilik (qimmat) bo'lib qoladi.
+const CYR: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", ғ: "g'", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y", к: "k", қ: "q", л: "l",
+  м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ў: "o'", ф: "f", х: "x", ҳ: "h", ц: "ts", ч: "ch", ш: "sh",
+  щ: "sh", ъ: "'", ы: "i", ь: "", э: "e", ю: "yu", я: "ya",
+};
+
+// SMS faqat oddiy lotin (GSM) belgilarda: aks holda bitta SMS 160 emas, 70 belgi bo'lib qoladi va narx oshadi.
+export function smsSafe(s: string): string {
+  return s
+    .replace(/[  ]/g, " ")
+    .replace(/[ʻʼ‘’`´]/g, "'")
+    .replace(/[«»“”„]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/[а-яёғқўҳ]/gi, (ch) => {
+      const lo = ch.toLowerCase();
+      const t = CYR[lo] ?? "";
+      return ch === lo ? t : t.charAt(0).toUpperCase() + t.slice(1);
+    })
+    .replace(/[^\x20-\x7e\n]/g, "")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
+
+interface Parts {
+  head: string; // "Beshchinor do'koni:" (to'lovda) yoki bo'sh
+  action: string; // asosiy jumla
+  status: string; // qarz holati
+}
+
+// Mazmun bir joyda: SMS ham, Telegram ham shundan yig'iladi. {A} = summa, {B} = qoldiq (formatlash uchun belgilar).
+function parts(i: MessageInput, shop: string): Parts {
+  const s = shopTitle(shop);
+  const b = i.balanceAfter;
+  if (i.type === "debt") {
+    return {
+      head: "",
+      action: `${s} do'konidan {A}lik xarid nasiyaga yozildi.`,
+      status: b < 0 ? "Jami qarzingiz: {B}" : b > 0 ? "Haqqingiz: {B}" : "Qarzingiz yo'q.",
+    };
+  }
+  return {
+    head: `${s} do'koni:`,
+    action: "{A} to'lovingiz qabul qilindi.",
+    status:
+      b < 0
+        ? "Qolgan qarzingiz: {B}."
+        : b > 0
+          ? "Haqqingiz: {B}."
+          : "Qarzingiz to'liq yopildi. Rahmat!",
+  };
+}
+
+const money = (n: number) => `${fmt(n)} so'm`;
+const when = (iso: string) => `${fmtDate(iso)} ${fmtTime(iso)}`;
+
 export function buildSmsText(i: MessageInput, shop: string): string {
-  const head =
-    i.type === "debt"
-      ? `Nasiya +${fmt(i.amount)} so'm (${fmtShortDate(i.date)}).`
-      : `To'lov ${fmt(i.amount)} so'm qabul qilindi (${fmtShortDate(i.date)}).`;
-  const tail =
-    i.balanceAfter < 0
-      ? `Jami qarz: ${fmt(-i.balanceAfter)} so'm.`
-      : i.balanceAfter > 0
-        ? `Haqingiz: ${fmt(i.balanceAfter)} so'm.`
-        : `Qarzingiz yo'q.`;
-  return plain(`${shop}: ${firstName(i.customerName)}, ${head} ${tail}`);
+  const p = parts(i, shop);
+  const fill = (t: string) => t.replace("{A}", money(i.amount)).replace("{B}", money(Math.abs(i.balanceAfter)));
+  const body = i.type === "debt" ? `${fill(p.action)}\n${fill(p.status)}` : `${p.head}\n${fill(p.action)} ${fill(p.status)}`;
+  const date = `Sana: ${when(i.date)}`;
+  const base = smsSafe(body);
+  const note = i.note ? smsSafe(i.note) : "";
+
+  const withNote = `${base}\n\nIzoh: ${note}\n${date}`;
+  // Izoh sig'sa qo'shiladi, sig'masa butunlay tushib qoladi: SMS doim bitta bo'lib qolsin
+  return note && withNote.length <= SMS_MAX ? withNote : `${base}\n\n${date}`;
 }
 
 export function buildTelegramText(i: MessageInput, shop: string): string {
-  const title = i.type === "debt" ? "🔴 <b>Nasiya qo'shildi</b>" : "🟢 <b>To'lov qabul qilindi</b>";
-  const lines = [
-    title,
-    `Mijoz: ${escHtml(i.customerName)}`,
-    `Summa: <b>${fmt(i.amount)} so'm</b>`,
-    `Sana: ${fmtDate(i.date)} ${fmtTime(i.date)}`,
-  ];
-  if (i.note) lines.push(`Izoh: ${escHtml(i.note)}`);
-  lines.push("──────────");
-  lines.push(
-    i.balanceAfter < 0
-      ? `Jami qarz: <b>${fmt(-i.balanceAfter)} so'm</b>`
-      : i.balanceAfter > 0
-        ? `Haqingiz: <b>${fmt(i.balanceAfter)} so'm</b>`
-        : `Qarzingiz yo'q ✅`,
-  );
-  lines.push(`\n${escHtml(shop)}`);
+  const p = parts(i, shop);
+  const fill = (t: string) =>
+    escHtml(t)
+      .replace("{A}", `<b>${money(i.amount)}</b>`)
+      .replace("{B}", `<b>${money(Math.abs(i.balanceAfter))}</b>`);
+  const b = i.balanceAfter;
+  const lines: string[] = [];
+  if (i.type === "debt") {
+    lines.push(`🛒 ${fill(p.action)}`);
+    lines.push(`${b < 0 ? "💳" : b > 0 ? "💚" : "✅"} ${fill(p.status)}`);
+  } else {
+    lines.push(`🏪 <b>${escHtml(p.head)}</b>`);
+    lines.push(`✅ ${fill(p.action)}`);
+    lines.push(`${b < 0 ? "💳" : b > 0 ? "💚" : "🎉"} ${fill(p.status)}`);
+  }
+  lines.push("");
+  if (i.note) lines.push(`📝 Izoh: ${escHtml(i.note)}`);
+  lines.push(`🗓 Sana: ${when(i.date)}`);
   return lines.join("\n");
 }
