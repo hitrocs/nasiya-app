@@ -67,6 +67,12 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
         )}
       </div>
 
+      <div className="mb-3 space-y-2">
+        <Stat icon={<ShoppingBag size={20} />} label="Nasiyaga berildi" value={fmt(r.nasiya)} cls="bg-debt-50 text-debt-700" />
+        <Stat icon={<HandCoins size={20} />} label="Nasiya to'landi" value={fmt(r.repaid)} cls="bg-brand-50 text-brand-700" />
+        <Stat icon={<ArrowUpRight size={20} />} label="Chiqim" value={(r.expense ? "−" : "") + fmt(r.expense)} cls="bg-accent-50 text-accent-900" />
+      </div>
+
       <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} />
 
       {/* Kunlik hisobot */}
@@ -89,11 +95,6 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
         ))}
       </section>
 
-      <div className="mb-3 space-y-2">
-        <Stat icon={<ShoppingBag size={20} />} label="Nasiyaga berildi" value={fmt(r.nasiya)} cls="bg-debt-50 text-debt-700" />
-        <Stat icon={<HandCoins size={20} />} label="Nasiya to'landi" value={fmt(r.repaid)} cls="bg-brand-50 text-brand-700" />
-        <Stat icon={<ArrowUpRight size={20} />} label="Chiqim" value={(r.expense ? "−" : "") + fmt(r.expense)} cls="bg-accent-50 text-accent-900" />
-      </div>
 
       {r.closed && closing && (
         <div className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-4 text-sm shadow-sm">
