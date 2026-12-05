@@ -253,7 +253,7 @@ export default async function DynamicsPage({ searchParams }: { searchParams: Pro
                 {[...cur.results].reverse().map((r) => (
                   <tr key={r.day}>
                     <td className="px-3 py-1.5 text-left">
-                      <Link href={`/kassa?d=${r.day}`} className="font-medium text-brand">
+                      <Link href={`/kassa?r=custom&from=${r.day}`} className="font-medium text-brand">
                         {dayLabel(r.day)}
                       </Link>
                     </td>

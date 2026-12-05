@@ -6,7 +6,7 @@ import { addCashEntry, deleteCashEntry, saveClosing } from "@/app/actions/cash";
 import { AmountInput, Button, ConfirmDialog, Empty, Field, Modal, inputCls } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { useCanDelete, useMe } from "@/components/me";
-import { fmt, fmtTime, parseAmount } from "@/lib/format";
+import { fmt, fmtDate, fmtTime, parseAmount } from "@/lib/format";
 import { newId } from "@/lib/id";
 import {
   EXPENSE_CATEGORIES,
@@ -259,7 +259,7 @@ function Row({ label, value, hint }: { label: string; value: number; hint?: stri
 }
 
 // ---------- Yozuvlar ro'yxati ----------
-export function CashList({ entries, empty = "Yozuv yo'q" }: { entries: CashEntry[]; empty?: string }) {
+export function CashList({ entries, empty = "Yozuv yo'q", withDate = false }: { entries: CashEntry[]; empty?: string; withDate?: boolean }) {
   const toast = useToast();
   const canDelete = useCanDelete();
   const me = useMe();
@@ -289,7 +289,7 @@ export function CashList({ entries, empty = "Yozuv yo'q" }: { entries: CashEntry
                 {e.deleted && " (o'chirilgan)"}
               </div>
               <div className="truncate text-xs text-slate-400">
-                {fmtTime(e.date)} · {METHOD_LABEL[(e.method as Method) ?? "naqd"] ?? "Naqd"}
+                {withDate ? `${fmtDate(e.date)} ` : ""}{fmtTime(e.date)} · {METHOD_LABEL[(e.method as Method) ?? "naqd"] ?? "Naqd"}
                 {e.note ? ` · ${e.note}` : ""}
                 {me.role === "admin" && e.created_by ? ` · ${e.created_by}` : ""}
               </div>

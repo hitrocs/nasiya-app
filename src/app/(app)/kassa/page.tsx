@@ -1,36 +1,70 @@
 import Link from "next/link";
-import { ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, HandCoins, Info, ShoppingBag } from "lucide-react";
+import { ArrowUpRight, BarChart3, ChevronRight, HandCoins, Info, ShoppingBag } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { fmt } from "@/lib/format";
+import { fmt, resolveRange, type RangeKey } from "@/lib/format";
 import { getCashEntries, getClosings, getDailyFlows } from "@/lib/queries";
 import { SALES_SERIES, SALE_CATEGORY, addDays, computeDay, dayLabel, emptyDay, groupFlows, isYmd, weekday, ymd } from "@/lib/kassa";
 import { CashList, KassaActions } from "@/components/cash-client";
 import { Donut } from "@/components/donut";
+import { RangeFilter } from "@/components/range-filter";
 
-export default async function KassaPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
+const CHIPS: [RangeKey, string][] = [
+  ["today", "Bugun"],
+  ["yesterday", "Kecha"],
+  ["week", "7 kun"],
+  ["month", "Shu oy"],
+  ["prevmonth", "O'tgan oy"],
+];
+
+type SP = { r?: string; from?: string; to?: string; d?: string };
+
+export default async function KassaPage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
-  const { d } = await searchParams;
+  const sp = await searchParams;
   const today = ymd();
-  const day = isYmd(d) && d <= today ? d : today;
-  const isToday = day === today;
-  const from = new Date(`${day}T00:00:00+05:00`);
-  const to = new Date(from.getTime() + 86_400_000);
-  const [rows, closings, entries] = await Promise.all([getDailyFlows(day, day), getClosings(day, day), getCashEntries(from, to, 300)]);
+  // Eski havolalar: ?d=YYYY-MM-DD -> bitta kun
+  const legacy = isYmd(sp.d) && sp.d < today ? sp.d : null;
+  const range = legacy ? resolveRange("custom", legacy) : resolveRange(sp.r, sp.from, sp.to);
+  const fromDay = [ymd(range.from), addDays(today, -400)].sort()[1]; // ko'pi bilan ~13 oy
+  const toRaw = ymd(new Date(range.to.getTime() - 1));
+  const toDay = toRaw > today ? today : toRaw;
+  const single = fromDay === toDay;
+  const day = toDay; // bitta kun tanlanganda shu kun
+  const isToday = single && day === today;
+
+  const [rows, closings, entries] = await Promise.all([
+    getDailyFlows(fromDay, toDay),
+    getClosings(fromDay, toDay),
+    getCashEntries(range.from, new Date(`${addDays(toDay, 1)}T00:00:00+05:00`), 1000),
+  ]);
   const grouped = groupFlows(rows);
   const byDay = new Map(closings.map((c) => [c.day, c]));
+  const days: string[] = [];
+  for (let x = fromDay; x <= toDay; x = addDays(x, 1)) days.push(x);
+  const results = days.map((x) => computeDay(grouped.get(x) ?? emptyDay(x), byDay.get(x)));
+
+  // Davr bo'yicha jamlanma
+  const closed = results.filter((x) => x.closed);
+  const by = { naqd: 0, uzcard: 0, humo: 0, click: 0 };
+  for (const x of results) {
+    if (x.sales) for (const k of Object.keys(by) as (keyof typeof by)[]) by[k] += x.sales[k];
+    else if (single) by.click += x.click; // ochiq kunda Click yig'ilib boradi
+  }
+  const nasiya = results.reduce((s, x) => s + x.nasiya, 0);
+  const repaid = results.reduce((s, x) => s + x.repaid, 0);
+  const expense = results.reduce((s, x) => s + x.expense, 0);
+  const warnings = results.flatMap((x) => x.warnings.map((w) => (single ? w : `${dayLabel(x.day)}: ${w}`)));
+
+  const r = results[results.length - 1];
   const flows = grouped.get(day) ?? emptyDay(day);
   const closing = byDay.get(day) ?? null;
-  const r = computeDay(flows, closing);
-  const outs = entries.filter((e) => e.type === "out");
-  const clicks = entries.filter((e) => e.type === "in" && e.category === SALE_CATEGORY);
-  const ins = entries.filter((e) => e.type === "in" && e.category !== SALE_CATEGORY);
 
-  const parts = SALES_SERIES.map(([key, label, color]) => ({
-    key,
-    label,
-    color,
-    value: r.sales ? r.sales[key] : key === "click" ? r.click : 0,
-  }));
+  const live = entries.filter((e) => !e.deleted || single);
+  const outs = live.filter((e) => e.type === "out");
+  const clicks = live.filter((e) => e.type === "in" && e.category === SALE_CATEGORY);
+  const ins = live.filter((e) => e.type === "in" && e.category !== SALE_CATEGORY);
+
+  const title = isToday ? "Bugungi hisobot" : single ? `${dayLabel(day)} hisoboti` : `${range.label} hisoboti`;
 
   return (
     <div>
@@ -44,59 +78,53 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
         </Link>
       </div>
 
-      {/* Sana */}
-      <div className="mb-3 flex items-center justify-between rounded-2xl border border-slate-200/70 bg-white p-1.5 shadow-sm">
-        <Link href={`/kassa?d=${addDays(day, -1)}`} aria-label="Oldingi kun" className="rounded-xl p-2.5 text-slate-500 active:bg-slate-100" scroll={false}>
-          <ChevronLeft size={20} />
-        </Link>
-        <div className="text-center">
-          <div className="font-bold">{isToday ? "Bugun" : dayLabel(day)}</div>
-          <div className="text-xs text-slate-400">
-            {weekday(day)}
-            {isToday ? ` · ${dayLabel(day)}` : ""}
-          </div>
-        </div>
-        {isToday ? (
-          <span className="p-2.5 text-slate-200">
-            <ChevronRight size={20} />
-          </span>
-        ) : (
-          <Link href={`/kassa?d=${addDays(day, 1)}`} aria-label="Keyingi kun" className="rounded-xl p-2.5 text-slate-500 active:bg-slate-100" scroll={false}>
-            <ChevronRight size={20} />
-          </Link>
-        )}
-      </div>
+      <RangeFilter
+        rangeKey={legacy ? "custom" : range.key}
+        label={single ? `${dayLabel(day)}, ${weekday(day).toLowerCase()}` : range.label}
+        from={legacy ?? sp.from}
+        to={sp.to}
+        chips={CHIPS}
+      />
 
       <div className="mb-3 space-y-2">
-        <Stat icon={<ShoppingBag size={20} />} label="Nasiyaga berildi" value={fmt(r.nasiya)} cls="bg-debt-50 text-debt-700" />
-        <Stat icon={<HandCoins size={20} />} label="Nasiya to'landi" value={fmt(r.repaid)} cls="bg-brand-50 text-brand-700" />
-        <Stat icon={<ArrowUpRight size={20} />} label="Chiqim" value={(r.expense ? "−" : "") + fmt(r.expense)} cls="bg-accent-50 text-accent-900" />
+        <Stat icon={<ShoppingBag size={20} />} label="Nasiyaga berildi" value={fmt(nasiya)} cls="bg-debt-50 text-debt-700" />
+        <Stat icon={<HandCoins size={20} />} label="Nasiya to'landi" value={fmt(repaid)} cls="bg-brand-50 text-brand-700" />
+        <Stat icon={<ArrowUpRight size={20} />} label="Chiqim" value={(expense ? "−" : "") + fmt(expense)} cls="bg-accent-50 text-accent-900" />
       </div>
 
-      <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} />
+      {single && <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} />}
 
-      {/* Kunlik hisobot */}
+      {/* Hisobot */}
       <section className="mb-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-semibold text-slate-800">{isToday ? "Bugungi hisobot" : "Kunlik hisobot"}</h2>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.closed ? "bg-brand-50 text-brand-700" : "bg-accent-50 text-accent-800"}`}
-            title={r.closed ? `Yopdi: ${closing?.updated_by ?? closing?.closed_by ?? "—"}` : undefined}
-          >
-            {r.closed ? `Yopilgan · ${closing?.updated_by ?? closing?.closed_by ?? ""}` : "Kun ochiq"}
-          </span>
+          <h2 className="font-semibold text-slate-800">{title}</h2>
+          {single ? (
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.closed ? "bg-brand-50 text-brand-700" : "bg-accent-50 text-accent-800"}`}>
+              {r.closed ? `Yopilgan · ${closing?.updated_by ?? closing?.closed_by ?? ""}` : "Kun ochiq"}
+            </span>
+          ) : (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+              {closed.length}/{days.length} kun yopilgan
+            </span>
+          )}
         </div>
-        <Donut parts={parts} centerLabel={r.closed ? "jami savdo" : "hozircha"} empty="hali yo'q" />
-        {!r.closed && <p className="mt-3 text-xs text-slate-500">Naqd, Uzcard va Humo kun yopilganda qo'shiladi. Click kun davomida yig'ilib boradi.</p>}
-        {r.warnings.map((w) => (
+        <Donut
+          parts={SALES_SERIES.map(([key, label, color]) => ({ key, label, color, value: by[key] }))}
+          centerLabel={single && !r.closed ? "hozircha" : "jami savdo"}
+          empty="hali yo'q"
+        />
+        {single && !r.closed && <p className="mt-3 text-xs text-slate-500">Naqd, Uzcard va Humo kun yopilganda qo'shiladi. Click kun davomida yig'ilib boradi.</p>}
+        {!single && closed.length < days.length && (
+          <p className="mt-3 text-xs text-slate-500">Savdo faqat yopilgan kunlar bo'yicha. Yopilmagan kunlar: {days.length - closed.length} ta.</p>
+        )}
+        {warnings.map((w) => (
           <p key={w} className="mt-3 rounded-lg bg-debt-50 px-3 py-2 text-xs font-medium text-debt-700">
             {w}
           </p>
         ))}
       </section>
 
-
-      {r.closed && closing && (
+      {single && r.closed && closing && (
         <div className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-4 text-sm shadow-sm">
           <div className="mb-2 font-semibold text-slate-700">Naqd hisobi</div>
           <Line label="Kun oxirida kassada (sanaldi)" value={closing.closing_cash} />
@@ -107,35 +135,60 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
+      {/* Davr tanlanganda: kunlar ro'yxati */}
+      {!single && (
+        <>
+          <h2 className="mb-2 font-semibold text-slate-700">Kunlar</h2>
+          <div className="mb-5 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm">
+            {[...results].reverse().map((x) => (
+              <Link
+                key={x.day}
+                href={`/kassa?r=custom&from=${x.day}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 active:bg-slate-50"
+              >
+                <div>
+                  <div className="text-sm font-semibold text-slate-800">{dayLabel(x.day)}</div>
+                  <div className="text-xs text-slate-400">{weekday(x.day)}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {x.closed ? (
+                    <span className="tabular font-bold text-slate-900">{fmt(x.total ?? 0)}</span>
+                  ) : (
+                    <span className="rounded-full bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-800">yopilmagan</span>
+                  )}
+                  <ChevronRight size={16} className="text-slate-300" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
 
       {clicks.length > 0 && (
         <>
           <h2 className="mb-2 flex items-center justify-between font-semibold text-slate-700">
             <span>Click to'lovlar</span>
-            <span className="tabular text-sm text-brand-600">+{fmt(flows.sale.click)}</span>
+            <span className="tabular text-sm text-brand-600">+{fmt(clicks.filter((e) => !e.deleted).reduce((s, e) => s + e.amount, 0))}</span>
           </h2>
           <div className="mb-5">
-            <CashList entries={clicks} />
+            <CashList entries={clicks} withDate={!single} />
           </div>
         </>
       )}
 
       <h2 className="mb-2 flex items-center justify-between font-semibold text-slate-700">
         <span>Chiqimlar</span>
-        <span className="tabular text-sm text-debt-600">−{fmt(r.expense)}</span>
+        <span className="tabular text-sm text-debt-600">−{fmt(expense)}</span>
       </h2>
       <div className="mb-5">
-        <CashList entries={outs} empty="Bu kunda chiqim yo'q" />
+        <CashList entries={outs} withDate={!single} empty={single ? "Bu kunda chiqim yo'q" : "Bu davrda chiqim yo'q"} />
       </div>
 
       {ins.length > 0 && (
         <>
-          <h2 className="mb-2 flex items-center justify-between font-semibold text-slate-700">
-            <span>Boshqa kirimlar</span>
-            <span className="tabular text-sm text-brand-600">+{fmt(r.otherIn)}</span>
-          </h2>
+          <h2 className="mb-2 font-semibold text-slate-700">Boshqa kirimlar</h2>
           <div className="mb-5">
-            <CashList entries={ins} />
+            <CashList entries={ins} withDate={!single} />
           </div>
         </>
       )}

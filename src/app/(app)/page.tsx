@@ -41,7 +41,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       amount: e.amount,
       title: `Chiqim: ${categoryLabel(e.category)}`,
       meta: [METHOD_LABEL[(e.method as Method) ?? "naqd"] ?? "Naqd", e.note].filter(Boolean).join(" · "),
-      href: `/kassa?d=${ymd(new Date(e.date))}`,
+      href: `/kassa?r=custom&from=${ymd(new Date(e.date))}`,
     })),
   ]
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
