@@ -44,8 +44,8 @@ export function UsersPanel({ users }: { users: AppUserRow[] }) {
         </Button>
       </div>
       <p className="mb-3 text-xs text-ink-soft">
-        <b>Admin</b>: hamma narsa. <b>Xodim</b>: nasiya va to'lov yozish, mijoz qo'shish, raqami yo'q mijozga raqam qo'shish, kassaga
-        kirim/chiqim yozish. Xodim o'zi kiritgan amalni 15 daqiqa ichida o'chira oladi.
+        <b>Admin</b>: hamma narsa. <b>Xodim</b>: barcha bo'limlarni ko'radi, nasiya va to'lov yozadi, mijoz qo'shadi, raqami yo'q mijozga raqam
+        qo'shadi, kassaga yozadi. Xodim hech narsani o'chira olmaydi, mijozni tahrirlay olmaydi va Sozlamalarga kira olmaydi.
       </p>
       <div className="divide-y divide-line">
         {users.map((u) => (

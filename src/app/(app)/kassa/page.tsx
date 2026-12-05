@@ -9,12 +9,10 @@ import { ZebraStripes } from "@/components/brand";
 type SP = { r?: string; from?: string; to?: string };
 
 export default async function KassaPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const user = await requireUser();
-  const isAdmin = user.role === "admin";
+  await requireUser();
   const sp = await searchParams;
   const today = resolveRange("today");
-  // Xodim faqat bugungi kassani ko'radi; o'tgan davrlar adminga.
-  const range = isAdmin ? resolveRange(sp.r, sp.from, sp.to) : today;
+  const range = resolveRange(sp.r, sp.from, sp.to);
 
   const [t, r, entries] = await Promise.all([
     getCashStats(today.from, today.to),
@@ -55,7 +53,7 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
       </div>
 
       <CashActions />
-      {isAdmin && <RangeFilter basePath="/kassa" range={range} from={sp.from} to={sp.to} />}
+      <RangeFilter basePath="/kassa" range={range} from={sp.from} to={sp.to} />
 
       <div className="mb-5 grid grid-cols-2 gap-3 text-sm">
         <div className="rounded-2xl bg-brand-50 px-4 py-3">

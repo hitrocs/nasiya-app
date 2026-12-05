@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import { canStaffDelete } from "@/lib/permissions";
 
 export interface Me {
   login: string;
@@ -21,9 +20,8 @@ export function useMe(): Me {
   return me;
 }
 
-// Ko'rinish uchun. Haqiqiy tekshiruv serverda.
+// O'chirish faqat admin uchun (ko'rinish uchun; haqiqiy tekshiruv serverda)
 export function useCanDelete() {
   const me = useMe();
-  return (row: { created_by?: string | null; created_at?: string | null }) =>
-    me.role === "admin" || canStaffDelete(me.login, row);
+  return (row?: unknown) => (void row, me.role === "admin");
 }

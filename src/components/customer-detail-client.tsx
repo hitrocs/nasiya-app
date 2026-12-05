@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { deleteCustomer } from "@/app/actions/customers";
 import { deleteCustomerTxn } from "@/app/actions/txns";
 import { CustomerFormDialog } from "@/components/customer-form-dialog";
 import { TxnDialog } from "@/components/txn-dialog";
@@ -20,24 +22,54 @@ export function CustomerActions({
   note: string | null;
   creditLimit?: number | null;
 }) {
-  const [dialog, setDialog] = useState<"debt" | "pay" | "edit" | null>(null);
+  const [dialog, setDialog] = useState<"debt" | "pay" | "edit" | "delete" | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const me = useMe();
+  const router = useRouter();
+  const toast = useToast();
+
+  async function removeCustomer() {
+    setDeleting(true);
+    try {
+      const r = await deleteCustomer(customer.id);
+      if (r.ok) {
+        toast(r.message, "success");
+        router.replace("/customers");
+      } else {
+        toast(r.error, "error");
+        setDeleting(false);
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Xatolik", "error");
+      setDeleting(false);
+    }
+  }
   const phoneOnly = me.role !== "admin";
   const canEdit = !phoneOnly || !isValidPhone(customer.phone);
   return (
     <>
-      {canEdit ? (
-      <button
-        type="button"
-        onClick={() => setDialog("edit")}
-        aria-label="Tahrirlash"
-        className="-m-1 rounded-full p-2.5 text-slate-400 hover:bg-slate-100"
-      >
-        <Pencil size={18} />
-      </button>
-      ) : (
-        <span />
-      )}
+      <div className="-m-1 flex items-start">
+        {me.role === "admin" && (
+          <button
+            type="button"
+            onClick={() => setDialog("delete")}
+            aria-label="Mijozni o'chirish"
+            className="rounded-full p-2.5 text-slate-300 hover:bg-debt-50 hover:text-debt-600"
+          >
+            <Trash2 size={18} />
+          </button>
+        )}
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setDialog("edit")}
+            aria-label="Tahrirlash"
+            className="rounded-full p-2.5 text-slate-400 hover:bg-slate-100"
+          >
+            <Pencil size={18} />
+          </button>
+        )}
+      </div>
       <div className="col-span-full mt-4 grid grid-cols-2 gap-3">
         <button
           type="button"
@@ -54,6 +86,19 @@ export function CustomerActions({
           To'lov qabul
         </button>
       </div>
+      {dialog === "delete" && (
+        <ConfirmDialog
+          title="Mijozni o'chirish"
+          message={
+            customer.balance < 0
+              ? `${customer.name}ning ${fmt(-customer.balance)} so'm qarzi bor. O'chirilsa, u ro'yxat va umumiy qarz hisobidan chiqadi, botdan uziladi. Davom etasizmi?`
+              : `${customer.name} ro'yxatdan o'chirilsinmi? Tarixi bazada saqlanib qoladi.`
+          }
+          busy={deleting}
+          onConfirm={removeCustomer}
+          onClose={() => !deleting && setDialog(null)}
+        />
+      )}
       {(dialog === "debt" || dialog === "pay") && <TxnDialog type={dialog} fixedCustomer={customer} onClose={() => setDialog(null)} />}
       {dialog === "edit" && (
         <CustomerFormDialog

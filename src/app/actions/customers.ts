@@ -88,3 +88,18 @@ async function addMissingPhone(id: string, phoneRaw: string): Promise<CustomerRe
   revalidatePath("/", "layout");
   return { ok: true, id, message: "Telefon raqami qo'shildi" };
 }
+
+// Mijozni o'chirish (faqat admin). Yumshoq: ro'yxat va hisoblardan chiqadi, bazada iz qoladi.
+export async function deleteCustomer(id: string): Promise<CustomerResult> {
+  const user = await assertUser("admin");
+  const { data, error } = await db()
+    .from("customers")
+    .update({ deleted_at: new Date().toISOString(), deleted_by: user.login, tg_chat_id: null })
+    .eq("id", String(id))
+    .is("deleted_at", null)
+    .select("id");
+  if (error) return { ok: false, error: dbError(error).message };
+  if (!data?.length) return { ok: false, error: "Mijoz topilmadi" };
+  revalidatePath("/", "layout");
+  return { ok: true, id, message: "Mijoz o'chirildi" };
+}

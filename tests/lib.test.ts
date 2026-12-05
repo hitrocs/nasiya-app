@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fmt, signed, formatPhone, isValidPhone, toE164, parseAmount, resolveRange, fmtDateTime, phoneDigits } from "../src/lib/format";
 import { createSessionToken, readSessionToken } from "../src/lib/session";
-import { canStaffDelete } from "../src/lib/permissions";
 import { buildSmsText, buildTelegramText } from "../src/lib/messages";
 
 const NB = " ";
@@ -80,16 +79,6 @@ test("sessiya tokeni: foydalanuvchi va rol", async () => {
   const { createHmac } = await import("node:crypto");
   const forged = `${p2.join("~")}.${createHmac("sha256", secret).update(p2.join("~")).digest("hex")}`;
   assert.equal(await readSessionToken(forged, secret), null);
-});
-
-test("xodim o'chirish huquqi: faqat o'zi, 15 daqiqa ichida", () => {
-  const now = Date.parse("2026-12-05T10:00:00Z");
-  const row = (by: string | null, minAgo: number) => ({ created_by: by, created_at: new Date(now - minAgo * 60_000).toISOString() });
-  assert.equal(canStaffDelete("ali", row("ali", 5), now), true);
-  assert.equal(canStaffDelete("ali", row("ali", 16), now), false);
-  assert.equal(canStaffDelete("ali", row("vali", 1), now), false);
-  assert.equal(canStaffDelete("ali", row(null, 1), now), false);
-  assert.equal(canStaffDelete("ali", { created_by: "ali", created_at: null }, now), false);
 });
 
 test("SMS matni: buyurtmachi bergan shablon bo'yicha", () => {

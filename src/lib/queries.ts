@@ -68,11 +68,12 @@ export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30) {
   const ids = [...new Set(txns.map((t) => t.customer_id))];
   const names = new Map<string, string>();
   if (ids.length) {
-    const res = await db().from("customers").select("id,name").in("id", ids);
+    const res = await db().from("customers").select("id,name").in("id", ids).is("deleted_at", null);
     if (res.error) throw dbError(res.error);
     for (const c of res.data ?? []) names.set(String(c.id), String(c.name));
   }
-  return txns.map((t) => ({ ...t, customerName: names.get(t.customer_id) ?? "—" }));
+  // O'chirilgan mijozlarning amallari ko'rsatilmaydi
+  return txns.filter((t) => names.has(t.customer_id)).map((t) => ({ ...t, customerName: names.get(t.customer_id)! }));
 }
 
 // ---------- Mijozlar ----------

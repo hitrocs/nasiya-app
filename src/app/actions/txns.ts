@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { assertUser, isAdmin } from "@/lib/auth";
-import { canStaffDelete } from "@/lib/permissions";
+import { assertUser } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
 import { formatPhone, isValidPhone, parseAmount } from "@/lib/format";
 import { getCustomer, getDefaultCreditLimit } from "@/lib/queries";
@@ -139,14 +138,7 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
 }
 
 export async function deleteCustomerTxn(txnId: string): Promise<{ ok: boolean; message: string }> {
-  const user = await assertUser();
-  if (!isAdmin(user)) {
-    const { data: row, error: rErr } = await db().from("customer_txns").select("created_by,created_at").eq("id", txnId).maybeSingle();
-    if (rErr) return { ok: false, message: dbError(rErr).message };
-    if (!row || !canStaffDelete(user.login, row)) {
-      return { ok: false, message: "Xodim faqat o'zi kiritgan amalni 15 daqiqa ichida o'chira oladi. Adminga murojaat qiling." };
-    }
-  }
+  await assertUser("admin"); // o'chirish faqat admin uchun
   const { data, error } = await db().from("customer_txns").update({ deleted: true }).eq("id", txnId).select("id");
   if (error) return { ok: false, message: dbError(error).message };
   if (!data?.length) return { ok: false, message: "Amal topilmadi" };

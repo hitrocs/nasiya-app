@@ -6,41 +6,15 @@ import { OVERDUE_DAYS } from "@/lib/debt";
 import { RangeFilter } from "@/components/range-filter";
 import { HomeActions } from "@/components/home-actions";
 import { Card, Empty } from "@/components/ui";
-import { ChevronRight, Clock, PhoneOff, QrCode, Users } from "lucide-react";
+import { Clock, PhoneOff, QrCode, Users } from "lucide-react";
 import Link from "next/link";
 
 type SP = { r?: string; from?: string; to?: string };
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SP> }) {
-  const user = await requireUser();
+  await requireUser(); // admin ham, xodim ham bir xil ko'radi
   const sp = await searchParams;
   const today = resolveRange("today");
-
-  // Xodim: tezkor tugmalar va bugungi amallar. Umumiy moliyaviy ko'rsatkichlar faqat adminga.
-  if (user.role !== "admin") {
-    const [recent, ov] = await Promise.all([getRecentCustomerTxns(today.from, today.to, 40), getAdminOverview().catch(() => null)]);
-    return (
-      <div>
-        <h1 className="mb-1 text-2xl font-extrabold tracking-tight text-brand">Salom, {user.name}</h1>
-        <p className="mb-4 text-sm text-ink-soft">Nasiya yozish yoki to'lov qabul qilish uchun tugmani bosing.</p>
-        <HomeActions />
-        {ov && ov.debtorsNoPhone > 0 && (
-          <Link
-            href="/customers?f=nophone"
-            className="mb-5 flex items-center gap-3 rounded-2xl border border-accent-200 bg-accent-50 px-4 py-3 text-sm text-accent-900"
-          >
-            <PhoneOff size={20} className="shrink-0" />
-            <span className="flex-1">
-              <b>{ov.debtorsNoPhone} ta qarzdorda raqam yo'q.</b> Ular do'konga kelsa, telefon raqamini so'rab, kartasiga kiriting.
-            </span>
-            <ChevronRight size={18} className="shrink-0" />
-          </Link>
-        )}
-        <h2 className="mb-2 font-semibold text-slate-700">Bugungi amallar</h2>
-        <RecentList recent={recent} />
-      </div>
-    );
-  }
 
   const range = resolveRange(sp.r, sp.from, sp.to);
   const [overview, todayStats, rangeStats, recent, ov] = await Promise.all([
