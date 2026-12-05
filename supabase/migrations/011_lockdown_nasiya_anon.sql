@@ -1,5 +1,5 @@
 -- Eski sayt (brauzerdan anon kalit bilan bazaga yozardi) o'chirildi: nasiya jadvallariga ochiq kirish yopiladi.
--- Baza faqat serverdan (service_role) ochiladi. Novvoylar jadvallari (bakers, baker_entries) atayin tegilmagan.
+-- Baza faqat serverdan (service_role) ochiladi. (Novvoylar jadvallari keyin 012 da butunlay o'chirildi.)
 do $$
 declare
   t text;
