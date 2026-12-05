@@ -1,10 +1,10 @@
 import "server-only";
 import { db } from "@/lib/supabase";
-import { env } from "@/lib/env";
+import { configStatus, env } from "@/lib/env";
 import { dayStart, toE164 } from "@/lib/format";
 import { buildSmsText, buildTelegramText, type MessageInput } from "@/lib/messages";
 import { tgSend } from "@/lib/telegram";
-import { sendSms } from "@/lib/smsgate";
+import { sendSms } from "@/lib/sms";
 import { countSmsSentToday } from "@/lib/queries";
 import type { NotifyOutcome } from "@/lib/types";
 
@@ -72,9 +72,9 @@ export async function notifyCustomer(i: NotifyInput): Promise<NotifyOutcome> {
   }
 
   const body = buildSmsText(msgInput(i), env.shopName());
-  if (!env.smsUser() || !env.smsPass()) {
-    await logNotification({ customer_id: i.customer.id, txn_id: i.txnId, channel: "sms", to_address: phone, body, status: "skipped", error: "SMS shlyuz sozlanmagan" });
-    return { channel: "sms", status: "skipped", detail: "SMS shlyuz sozlanmagan" };
+  if (!configStatus().sms) {
+    await logNotification({ customer_id: i.customer.id, txn_id: i.txnId, channel: "sms", to_address: phone, body, status: "skipped", error: "SMS (Moizvonki) sozlanmagan" });
+    return { channel: "sms", status: "skipped", detail: "SMS (Moizvonki) sozlanmagan" };
   }
 
   try {

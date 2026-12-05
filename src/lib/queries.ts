@@ -6,8 +6,6 @@ import type {
   CustomerLite,
   CustomerRow,
   CustomerTxn,
-  PartnerRow,
-  PartnerTxn,
 } from "@/lib/types";
 
 const num = (v: unknown) => Number(v) || 0;
@@ -54,7 +52,7 @@ export async function getLedgerStats(from: Date, to: Date) {
 export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30) {
   const { data, error } = await db()
     .from("customer_txns")
-    .select("id,customer_id,type,amount,note,date,deleted")
+    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at")
     .eq("deleted", false)
     .gte("date", from.toISOString())
     .lt("date", to.toISOString())
@@ -96,7 +94,7 @@ export async function getCustomer(id: string): Promise<CustomerRow | null> {
 export async function getCustomerTxns(customerId: string): Promise<CustomerTxn[]> {
   const { data, error } = await db()
     .from("customer_txns")
-    .select("id,customer_id,type,amount,note,date,deleted")
+    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at")
     .eq("customer_id", customerId)
     .order("date", { ascending: false })
     .limit(500);
@@ -168,52 +166,13 @@ export async function getCashStats(from: Date, to: Date) {
 export async function getCashEntries(from: Date, to: Date, limit = 60): Promise<CashEntry[]> {
   const { data, error } = await db()
     .from("cash_entries")
-    .select("id,type,amount,note,date,deleted")
+    .select("id,type,amount,note,date,deleted,created_by,created_at")
     .gte("date", from.toISOString())
     .lt("date", to.toISOString())
     .order("date", { ascending: false })
     .limit(limit);
   if (error) throw dbError(error);
   return (data ?? []).map(mapTxn) as CashEntry[];
-}
-
-// ---------- Hamkorlar ----------
-export async function listPartners(): Promise<PartnerRow[]> {
-  const { data, error } = await db()
-    .from("partner_summary")
-    .select("id,name,phone,balance,txn_count")
-    .order("name", { ascending: true });
-  if (error) throw dbError(error);
-  return (data ?? []).map((r) => ({
-    id: String(r.id),
-    name: String(r.name),
-    phone: (r.phone as string | null) ?? null,
-    balance: num(r.balance),
-    txn_count: num(r.txn_count),
-  }));
-}
-
-export async function getPartner(id: string): Promise<PartnerRow | null> {
-  const { data, error } = await db()
-    .from("partner_summary")
-    .select("id,name,phone,balance,txn_count")
-    .eq("id", id)
-    .maybeSingle();
-  if (error) throw dbError(error);
-  return data
-    ? { id: String(data.id), name: String(data.name), phone: data.phone ?? null, balance: num(data.balance), txn_count: num(data.txn_count) }
-    : null;
-}
-
-export async function getPartnerTxns(partnerId: string): Promise<PartnerTxn[]> {
-  const { data, error } = await db()
-    .from("partner_txns")
-    .select("id,partner_id,type,amount,note,date,deleted")
-    .eq("partner_id", partnerId)
-    .order("date", { ascending: false })
-    .limit(500);
-  if (error) throw dbError(error);
-  return (data ?? []).map(mapTxn) as PartnerTxn[];
 }
 
 // ---------- Xabarnomalar ----------
@@ -236,4 +195,24 @@ export async function countSmsSentToday(since: Date): Promise<number> {
     .gte("created_at", since.toISOString());
   if (error) throw dbError(error);
   return count ?? 0;
+}
+
+// ---------- Foydalanuvchilar ----------
+export interface AppUserRow {
+  id: string;
+  login: string;
+  name: string;
+  role: "admin" | "staff";
+  active: boolean;
+  created_at: string;
+}
+
+export async function listUsers(): Promise<AppUserRow[]> {
+  const { data, error } = await db()
+    .from("app_users")
+    .select("id,login,name,role,active,created_at")
+    .order("role", { ascending: true })
+    .order("login", { ascending: true });
+  if (error) throw dbError(error);
+  return (data ?? []) as AppUserRow[];
 }

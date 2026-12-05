@@ -10,12 +10,13 @@ export const env = {
   serviceKey: () => read("SUPABASE_SERVICE_ROLE_KEY"),
   appPassword: () => read("APP_PASSWORD"),
   sessionSecret: () => read("SESSION_SECRET"),
-  shopName: () => read("SHOP_NAME") ?? "Smart Market",
+  shopName: () => read("SHOP_NAME") ?? "BESHCHINOR",
   tgToken: () => read("TELEGRAM_BOT_TOKEN"),
   tgSecret: () => read("TELEGRAM_WEBHOOK_SECRET"),
   tgUsername: () => read("TELEGRAM_BOT_USERNAME"),
-  smsUser: () => read("SMSGATE_USERNAME"),
-  smsPass: () => read("SMSGATE_PASSWORD"),
+  mzDomain: () => read("MOIZVONKI_DOMAIN"),
+  mzUser: () => read("MOIZVONKI_EMAIL"),
+  mzKey: () => read("MOIZVONKI_API_KEY"),
   smsDailyLimit: () => {
     const n = Number(read("SMS_DAILY_LIMIT"));
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 150;
@@ -25,8 +26,8 @@ export const env = {
 export function configStatus() {
   return {
     database: !!(env.supabaseUrl() && env.serviceKey()),
-    login: !!(env.appPassword() && (env.sessionSecret()?.length ?? 0) >= 32),
+    login: (env.sessionSecret()?.length ?? 0) >= 32,
     telegram: !!(env.tgToken() && env.tgSecret()),
-    sms: !!(env.smsUser() && env.smsPass()),
+    sms: !!(env.mzDomain() && env.mzUser() && env.mzKey()),
   };
 }

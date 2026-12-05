@@ -5,13 +5,13 @@ import { Loader2, X } from "lucide-react";
 import { fmt, formatPhone } from "@/lib/format";
 
 export const inputCls =
-  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-slate-900 placeholder:text-slate-400 shadow-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 disabled:bg-slate-50 disabled:text-slate-400";
+  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-slate-900 placeholder:text-slate-400 shadow-sm outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:bg-slate-50 disabled:text-slate-400";
 
 type Tone = "primary" | "danger" | "ghost" | "indigo" | "soft";
 const TONES: Record<Tone, string> = {
-  primary: "bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800 shadow-sm shadow-emerald-600/20",
-  danger: "bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 shadow-sm shadow-rose-600/20",
-  indigo: "bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 shadow-sm shadow-indigo-600/20",
+  primary: "bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 shadow-sm shadow-brand-600/20",
+  danger: "bg-debt-600 text-white hover:bg-debt-700 active:bg-debt-800 shadow-sm shadow-debt-600/20",
+  indigo: "bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 shadow-sm shadow-brand-600/20",
   ghost: "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100",
   soft: "bg-slate-100 text-slate-700 hover:bg-slate-200",
 };
@@ -43,7 +43,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
       <span className="mb-1.5 block text-sm font-medium text-slate-600">{label}</span>
       {children}
       {hint && !error && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
-      {error && <span className="mt-1 block text-xs font-medium text-rose-600">{error}</span>}
+      {error && <span className="mt-1 block text-xs font-medium text-debt-600">{error}</span>}
     </label>
   );
 }

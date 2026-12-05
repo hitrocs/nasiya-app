@@ -25,6 +25,8 @@ export interface CustomerTxn {
   note: string | null;
   date: string;
   deleted: boolean;
+  created_by?: string | null;
+  created_at?: string | null;
 }
 
 export interface CashEntry {
@@ -34,24 +36,8 @@ export interface CashEntry {
   note: string | null;
   date: string;
   deleted: boolean;
-}
-
-export interface PartnerRow {
-  id: string;
-  name: string;
-  phone: string | null;
-  balance: number; // musbat = biz qarzdormiz
-  txn_count: number;
-}
-
-export interface PartnerTxn {
-  id: string;
-  partner_id: string;
-  type: "buy" | "pay";
-  amount: number;
-  note: string | null;
-  date: string;
-  deleted: boolean;
+  created_by?: string | null;
+  created_at?: string | null;
 }
 
 export type NotifyOutcome = {

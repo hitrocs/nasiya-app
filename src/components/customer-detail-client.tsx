@@ -7,7 +7,8 @@ import { CustomerFormDialog } from "@/components/customer-form-dialog";
 import { TxnDialog } from "@/components/txn-dialog";
 import { ConfirmDialog, Empty } from "@/components/ui";
 import { useToast } from "@/components/toast";
-import { fmt, fmtDate, fmtTime } from "@/lib/format";
+import { useCanDelete, useMe } from "@/components/me";
+import { fmt, fmtDate, fmtTime, isValidPhone } from "@/lib/format";
 import type { CustomerLite, CustomerTxn } from "@/lib/types";
 
 export function CustomerActions({
@@ -18,8 +19,12 @@ export function CustomerActions({
   note: string | null;
 }) {
   const [dialog, setDialog] = useState<"debt" | "pay" | "edit" | null>(null);
+  const me = useMe();
+  const phoneOnly = me.role !== "admin";
+  const canEdit = !phoneOnly || !isValidPhone(customer.phone);
   return (
     <>
+      {canEdit ? (
       <button
         type="button"
         onClick={() => setDialog("edit")}
@@ -28,25 +33,32 @@ export function CustomerActions({
       >
         <Pencil size={18} />
       </button>
+      ) : (
+        <span />
+      )}
       <div className="col-span-full mt-4 grid grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => setDialog("debt")}
-          className="min-h-12 rounded-xl bg-rose-600 font-semibold text-white shadow-sm shadow-rose-600/25 active:bg-rose-700"
+          className="min-h-12 rounded-xl bg-debt-600 font-semibold text-white shadow-sm shadow-debt-600/25 active:bg-debt-700"
         >
           + Qarz qo'shish
         </button>
         <button
           type="button"
           onClick={() => setDialog("pay")}
-          className="min-h-12 rounded-xl bg-emerald-600 font-semibold text-white shadow-sm shadow-emerald-600/25 active:bg-emerald-700"
+          className="min-h-12 rounded-xl bg-brand-600 font-semibold text-white shadow-sm shadow-brand-600/25 active:bg-brand-700"
         >
           To'lov qabul
         </button>
       </div>
       {(dialog === "debt" || dialog === "pay") && <TxnDialog type={dialog} fixedCustomer={customer} onClose={() => setDialog(null)} />}
       {dialog === "edit" && (
-        <CustomerFormDialog existing={{ id: customer.id, name: customer.name, phone: customer.phone, note }} onClose={() => setDialog(null)} />
+        <CustomerFormDialog
+          existing={{ id: customer.id, name: customer.name, phone: customer.phone, note }}
+          phoneOnly={phoneOnly}
+          onClose={() => setDialog(null)}
+        />
       )}
     </>
   );
@@ -56,6 +68,8 @@ export function TxnHistory({ txns }: { txns: CustomerTxn[] }) {
   const toast = useToast();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const canDelete = useCanDelete();
+  const me = useMe();
 
   async function remove() {
     if (!confirm) return;
@@ -87,19 +101,20 @@ export function TxnHistory({ txns }: { txns: CustomerTxn[] }) {
               <div className="truncate text-xs text-slate-400">
                 {fmtDate(t.date)} {fmtTime(t.date)}
                 {t.note ? ` · ${t.note}` : ""}
+                {me.role === "admin" && t.created_by ? ` · ${t.created_by}` : ""}
               </div>
             </div>
             <div className="flex items-center gap-1">
-              <span className={`tabular font-bold ${t.deleted ? "line-through" : ""} ${t.type === "debt" ? "text-rose-600" : "text-emerald-600"}`}>
+              <span className={`tabular font-bold ${t.deleted ? "line-through" : ""} ${t.type === "debt" ? "text-debt-600" : "text-brand-600"}`}>
                 {t.type === "debt" ? "−" : "+"}
                 {fmt(t.amount)}
               </span>
-              {!t.deleted && (
+              {!t.deleted && canDelete(t) && (
                 <button
                   type="button"
                   onClick={() => setConfirm(t.id)}
                   aria-label="Amalni o'chirish"
-                  className="-mr-2 rounded-full p-2.5 text-slate-300 hover:bg-slate-100 hover:text-rose-500"
+                  className="-mr-2 rounded-full p-2.5 text-slate-300 hover:bg-slate-100 hover:text-debt-500"
                 >
                   <Trash2 size={17} />
                 </button>

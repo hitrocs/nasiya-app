@@ -1,9 +1,63 @@
 @import "tailwindcss";
+@import "@fontsource-variable/open-sans";
 
 @theme {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --color-ink: #0f172a;
-  --color-canvas: #f4f6f8;
+  --font-sans: "Open Sans Variable", "Open Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* BESHCHINOR brendbook: Chinor yashili #04503B, To'q sariq #FF7814, Anor-qizil #DC2D2A, Oq */
+  --color-brand: #04503b;
+  --color-brand-50: #ebf4f0;
+  --color-brand-100: #d3e7de;
+  --color-brand-200: #a8cfbe;
+  --color-brand-300: #75b198;
+  --color-brand-400: #3f8e70;
+  --color-brand-500: #157052;
+  --color-brand-600: #04503b;
+  --color-brand-700: #034332;
+  --color-brand-800: #023628;
+  --color-brand-900: #02291f;
+
+  --color-accent: #ff7814;
+  --color-accent-50: #fff4eb;
+  --color-accent-100: #ffe4cf;
+  --color-accent-200: #ffc79e;
+  --color-accent-300: #ffa765;
+  --color-accent-400: #ff8d3a;
+  --color-accent-500: #ff7814;
+  --color-accent-600: #f06a0a;
+  --color-accent-700: #b84f07;
+  --color-accent-800: #8f3e06;
+  --color-accent-900: #6e3005;
+
+  --color-debt: #dc2d2a;
+  --color-debt-50: #fdeeee;
+  --color-debt-100: #fbd9d8;
+  --color-debt-200: #f6b2b1;
+  --color-debt-300: #ee8583;
+  --color-debt-400: #e65956;
+  --color-debt-500: #df3b38;
+  --color-debt-600: #dc2d2a;
+  --color-debt-700: #b72320;
+  --color-debt-800: #921c1a;
+  --color-debt-900: #6e1514;
+
+  /* Iliq neytral (brendbookdagi krem fon bilan uyg'un) */
+  --color-slate-50: #f7f5ef;
+  --color-slate-100: #efebe2;
+  --color-slate-200: #e5dfd2;
+  --color-slate-300: #cfc8b8;
+  --color-slate-400: #979a8f;
+  --color-slate-500: #6b7068;
+  --color-slate-600: #4d544d;
+  --color-slate-700: #39413b;
+  --color-slate-800: #252c28;
+  --color-slate-900: #17201c;
+
+  --color-canvas: #faf7f1;
+  --color-line: #e8e2d5;
+  --color-ink: #17201c;
+  --color-ink-soft: #4d544d;
+  --color-ink-faint: #979a8f;
   --radius-card: 1.25rem;
 }
 
@@ -64,4 +118,16 @@ textarea {
   .anim-toast {
     animation: none;
   }
+}
+
+/* Brendbook: zebra chiziqlar 8 : 13 : 8, oraliq 3. Yashil, to'q sariq, qizil. */
+.zebra {
+  background: linear-gradient(
+    to bottom,
+    #04503b 0 25%,
+    transparent 25% 34.375%,
+    #ff7814 34.375% 65.625%,
+    transparent 65.625% 75%,
+    #dc2d2a 75% 100%
+  );
 }

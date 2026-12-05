@@ -38,9 +38,12 @@ export function SettingsActions({ telegramReady, smsReady }: { telegramReady: bo
       </Card>
       <Card>
         <div className="mb-1 flex items-center gap-2 font-semibold">
-          <Smartphone size={18} className="text-emerald-600" /> SMS shlyuz
+          <Smartphone size={18} className="text-brand-600" /> SMS (Moizvonki)
         </div>
-        <p className="mb-3 text-sm text-slate-500">O'zingizning raqamingizga test SMS yuborib, telefon ishlashini tekshiring.</p>
+        <p className="mb-3 text-sm text-slate-500">
+          SMS do'kon telefonidagi SIM-kartadan ketadi: telefonda Moizvonki ilovasi yoqilgan va internetga ulangan bo'lishi kerak. O'z
+          raqamingizga test yuborib tekshiring.
+        </p>
         <div className="mb-3">
           <PhoneInput value={phone} onChange={setPhone} />
         </div>

@@ -1,25 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
 import { ToastProvider } from "@/components/toast";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-
 export const metadata: Metadata = {
-  title: "Smart Market",
-  description: "Mini-market hisob-kitob tizimi",
+  title: "BESHCHINOR",
+  description: "BESHCHINOR do'koni: nasiya va kassa daftari",
   robots: { index: false, follow: false },
+  appleWebApp: { title: "BESHCHINOR", capable: true, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#059669",
+  themeColor: "#04503b",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="uz" className={geist.variable}>
+    <html lang="uz">
       <body className="min-h-dvh antialiased">
         <ToastProvider>{children}</ToastProvider>
       </body>

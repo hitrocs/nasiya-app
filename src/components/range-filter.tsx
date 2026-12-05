@@ -12,7 +12,7 @@ const CHIPS = [
 export function RangeFilter({ basePath, range, from, to }: { basePath: string; range: DateRange; from?: string; to?: string }) {
   const chip = (on: boolean) =>
     `whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
-      on ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+      on ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
     }`;
   return (
     <div className="mb-4">
@@ -40,7 +40,7 @@ export function RangeFilter({ basePath, range, from, to }: { basePath: string; r
                 name="from"
                 required
                 defaultValue={from}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-emerald-500"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand-500"
               />
             </label>
             <label className="mb-3 block text-sm text-slate-600">
@@ -49,10 +49,10 @@ export function RangeFilter({ basePath, range, from, to }: { basePath: string; r
                 type="date"
                 name="to"
                 defaultValue={to}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-emerald-500"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand-500"
               />
             </label>
-            <button className="min-h-11 w-full rounded-xl bg-emerald-600 font-semibold text-white">Ko'rsatish</button>
+            <button className="min-h-11 w-full rounded-xl bg-brand-600 font-semibold text-white">Ko'rsatish</button>
           </form>
         </details>
       </div>

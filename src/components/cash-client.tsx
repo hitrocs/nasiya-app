@@ -6,6 +6,7 @@ import { addCashEntry, deleteCashEntry } from "@/app/actions/cash";
 import { AmountDialog } from "@/components/amount-dialog";
 import { ConfirmDialog, Empty } from "@/components/ui";
 import { useToast } from "@/components/toast";
+import { useCanDelete, useMe } from "@/components/me";
 import { fmt, fmtDate, fmtTime } from "@/lib/format";
 import type { CashEntry } from "@/lib/types";
 
@@ -17,14 +18,14 @@ export function CashActions() {
         <button
           type="button"
           onClick={() => setOpen("out")}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-rose-600 font-semibold text-white shadow-md shadow-rose-600/25 active:bg-rose-700"
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-debt-600 font-semibold text-white shadow-md shadow-debt-600/25 active:bg-debt-700"
         >
           <Plus size={20} /> Chiqim qo'shish
         </button>
         <button
           type="button"
           onClick={() => setOpen("in")}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 font-semibold text-white shadow-md shadow-emerald-600/25 active:bg-emerald-700"
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 font-semibold text-white shadow-md shadow-brand-600/25 active:bg-brand-700"
         >
           <Plus size={20} /> Kirim qo'shish
         </button>
@@ -44,6 +45,8 @@ export function CashActions() {
 
 export function CashList({ entries }: { entries: CashEntry[] }) {
   const toast = useToast();
+  const canDelete = useCanDelete();
+  const me = useMe();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -77,19 +80,20 @@ export function CashList({ entries }: { entries: CashEntry[] }) {
               <div className="truncate text-xs text-slate-400">
                 {fmtDate(e.date)} {fmtTime(e.date)}
                 {e.note ? ` · ${e.note}` : ""}
+                {me.role === "admin" && e.created_by ? ` · ${e.created_by}` : ""}
               </div>
             </div>
             <div className="flex items-center gap-1">
-              <span className={`tabular font-bold ${e.deleted ? "line-through" : ""} ${e.type === "in" ? "text-emerald-600" : "text-rose-600"}`}>
+              <span className={`tabular font-bold ${e.deleted ? "line-through" : ""} ${e.type === "in" ? "text-brand-600" : "text-debt-600"}`}>
                 {e.type === "in" ? "+" : "−"}
                 {fmt(e.amount)}
               </span>
-              {!e.deleted && (
+              {!e.deleted && canDelete(e) && (
                 <button
                   type="button"
                   onClick={() => setConfirm(e.id)}
                   aria-label="Amalni o'chirish"
-                  className="-mr-2 rounded-full p-2.5 text-slate-300 hover:bg-slate-100 hover:text-rose-500"
+                  className="-mr-2 rounded-full p-2.5 text-slate-300 hover:bg-slate-100 hover:text-debt-500"
                 >
                   <Trash2 size={17} />
                 </button>

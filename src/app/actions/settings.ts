@@ -1,14 +1,20 @@
 "use server";
 
 import { headers } from "next/headers";
-import { assertSession } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { assertUser, forgetUser } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { toE164 } from "@/lib/format";
-import { sendSms } from "@/lib/smsgate";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { sendSms } from "@/lib/sms";
+import { db, dbError } from "@/lib/supabase";
 import { tgCall } from "@/lib/telegram";
 
-export async function installTelegramWebhook(): Promise<{ ok: boolean; message: string }> {
-  await assertSession();
+type Res = { ok: boolean; message: string };
+
+export async function installTelegramWebhook(): Promise<Res> {
+  await assertUser("admin");
   if (!env.tgToken() || !env.tgSecret()) return { ok: false, message: "TELEGRAM_BOT_TOKEN va TELEGRAM_WEBHOOK_SECRET kerak" };
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
@@ -18,10 +24,86 @@ export async function installTelegramWebhook(): Promise<{ ok: boolean; message: 
   return r.ok ? { ok: true, message: `Webhook o'rnatildi: ${url}` } : { ok: false, message: r.error ?? "Webhook o'rnatilmadi" };
 }
 
-export async function sendTestSms(phone: string): Promise<{ ok: boolean; message: string }> {
-  await assertSession();
+export async function sendTestSms(phone: string): Promise<Res> {
+  await assertUser("admin");
   const e164 = toE164(phone);
   if (!e164) return { ok: false, message: "Telefon raqami to'liq emas" };
-  const r = await sendSms(e164, `${env.shopName()}: test xabar. SMS shlyuz ishlayapti.`);
-  return r.ok ? { ok: true, message: "Test SMS shlyuzga yuborildi. Telefon yuborishini kuting." } : { ok: false, message: r.error ?? "Yuborilmadi" };
+  const r = await sendSms(e164, `${env.shopName()}: test xabar. SMS ishlayapti.`);
+  return r.ok
+    ? { ok: true, message: "Moizvonki qabul qildi. Telefon SMSni yuborishini kuting." }
+    : { ok: false, message: r.error ?? "Yuborilmadi" };
+}
+
+// ---------- Foydalanuvchilar (faqat admin) ----------
+const loginRe = /^[a-z0-9._-]{3,32}$/;
+const pwSchema = z.string().min(6, "Parol kamida 6 belgi").max(72, "Parol juda uzun");
+
+const newUserSchema = z.object({
+  login: z.string().trim().toLowerCase().regex(loginRe, "Login: 3-32 ta lotin harfi, raqam, . _ -"),
+  name: z.string().trim().min(2, "Ism kamida 2 belgi").max(60),
+  password: pwSchema,
+  role: z.enum(["admin", "staff"]),
+});
+
+export async function createUser(input: z.input<typeof newUserSchema>): Promise<Res> {
+  await assertUser("admin");
+  const p = newUserSchema.safeParse(input);
+  if (!p.success) return { ok: false, message: p.error.issues[0].message };
+  const v = p.data;
+  const { error } = await db()
+    .from("app_users")
+    .insert({ login: v.login, name: v.name, role: v.role, pass_hash: await hashPassword(v.password) });
+  if (error) {
+    if (error.code === "23505") return { ok: false, message: "Bu login band" };
+    return { ok: false, message: dbError(error).message };
+  }
+  revalidatePath("/sozlamalar");
+  return { ok: true, message: `${v.role === "admin" ? "Admin" : "Xodim"} qo'shildi: ${v.login}` };
+}
+
+async function adminCount(): Promise<number> {
+  const { count } = await db().from("app_users").select("id", { count: "exact", head: true }).eq("role", "admin").eq("active", true);
+  return count ?? 0;
+}
+
+async function bumpVersion(id: string) {
+  const { data } = await db().from("app_users").select("session_version").eq("id", id).single();
+  await db().from("app_users").update({ session_version: (data?.session_version ?? 1) + 1 }).eq("id", id);
+  forgetUser(id);
+}
+
+export async function setUserActive(id: string, active: boolean): Promise<Res> {
+  const me = await assertUser("admin");
+  if (id === me.id && !active) return { ok: false, message: "O'zingizni o'chira olmaysiz" };
+  const { data: target } = await db().from("app_users").select("role,active").eq("id", id).maybeSingle();
+  if (!target) return { ok: false, message: "Foydalanuvchi topilmadi" };
+  if (!active && target.role === "admin" && (await adminCount()) <= 1) return { ok: false, message: "Oxirgi adminni o'chirib bo'lmaydi" };
+  const { error } = await db().from("app_users").update({ active }).eq("id", id);
+  if (error) return { ok: false, message: dbError(error).message };
+  await bumpVersion(id); // faol sessiyalar darhol yopiladi
+  revalidatePath("/sozlamalar");
+  return { ok: true, message: active ? "Faollashtirildi" : "Bloklandi. U endi kira olmaydi." };
+}
+
+export async function resetUserPassword(id: string, password: string): Promise<Res> {
+  await assertUser("admin");
+  const p = pwSchema.safeParse(password);
+  if (!p.success) return { ok: false, message: p.error.issues[0].message };
+  const { data, error } = await db().from("app_users").update({ pass_hash: await hashPassword(p.data) }).eq("id", id).select("id");
+  if (error) return { ok: false, message: dbError(error).message };
+  if (!data?.length) return { ok: false, message: "Foydalanuvchi topilmadi" };
+  await bumpVersion(id);
+  revalidatePath("/sozlamalar");
+  return { ok: true, message: "Parol yangilandi. Eski sessiyalar yopildi." };
+}
+
+export async function changeOwnPassword(current: string, next: string): Promise<Res> {
+  const me = await assertUser("admin");
+  const p = pwSchema.safeParse(next);
+  if (!p.success) return { ok: false, message: p.error.issues[0].message };
+  const { data } = await db().from("app_users").select("pass_hash").eq("id", me.id).single();
+  if (!data || !(await verifyPassword(current, data.pass_hash))) return { ok: false, message: "Joriy parol noto'g'ri" };
+  const { error } = await db().from("app_users").update({ pass_hash: await hashPassword(p.data) }).eq("id", me.id);
+  if (error) return { ok: false, message: dbError(error).message };
+  return { ok: true, message: "Parolingiz o'zgartirildi" };
 }

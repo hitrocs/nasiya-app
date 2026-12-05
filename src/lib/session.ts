@@ -1,6 +1,15 @@
 // Imzolangan sessiya cookie. Web Crypto ishlatiladi: proxy.ts ham, server ham bir xil kodni ishlatadi.
-export const SESSION_COOKIE = "mm_session";
+export const SESSION_COOKIE = "bc_session";
 export const SESSION_DAYS = 30;
+
+export type Role = "admin" | "staff";
+
+export interface SessionData {
+  uid: string;
+  role: Role;
+  ver: number;
+  exp: number;
+}
 
 const enc = new TextEncoder();
 
@@ -28,22 +37,30 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function createSessionToken(secret: string): Promise<string> {
+// payload: exp~uid~role~ver
+export async function createSessionToken(
+  secret: string,
+  s: { uid: string; role: Role; ver: number },
+): Promise<string> {
   const exp = Date.now() + SESSION_DAYS * 86_400_000;
-  const payload = String(exp);
+  const payload = [exp, s.uid, s.role, s.ver].join("~");
   return `${payload}.${await hmac(secret, payload)}`;
 }
 
-export async function verifySessionToken(
+export async function readSessionToken(
   token: string | undefined,
   secret: string | undefined,
-): Promise<boolean> {
-  if (!token || !secret) return false;
-  const dot = token.indexOf(".");
-  if (dot < 1) return false;
+): Promise<SessionData | null> {
+  if (!token || !secret) return null;
+  const dot = token.lastIndexOf(".");
+  if (dot < 1) return null;
   const payload = token.slice(0, dot);
   const sig = token.slice(dot + 1);
-  const exp = Number(payload);
-  if (!Number.isFinite(exp) || exp < Date.now()) return false;
-  return safeEqual(sig, await hmac(secret, payload));
+  if (!safeEqual(sig, await hmac(secret, payload))) return null;
+  const [expS, uid, role, verS] = payload.split("~");
+  const exp = Number(expS);
+  const ver = Number(verS);
+  if (!Number.isFinite(exp) || exp < Date.now()) return null;
+  if (!uid || (role !== "admin" && role !== "staff") || !Number.isFinite(ver)) return null;
+  return { uid, role, ver, exp };
 }

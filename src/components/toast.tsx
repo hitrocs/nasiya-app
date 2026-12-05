@@ -14,9 +14,9 @@ const Ctx = createContext<(message: string, kind?: Kind) => void>(() => {});
 export const useToast = () => useContext(Ctx);
 
 const STYLES: Record<Kind, string> = {
-  success: "bg-emerald-600",
-  error: "bg-rose-600",
-  warning: "bg-amber-500",
+  success: "bg-brand-600",
+  error: "bg-debt-600",
+  warning: "bg-accent-700",
 };
 const ICONS = { success: CheckCircle2, error: XCircle, warning: AlertTriangle };
 

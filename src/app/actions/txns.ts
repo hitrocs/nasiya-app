@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { assertSession } from "@/lib/auth";
+import { assertUser, isAdmin } from "@/lib/auth";
+import { canStaffDelete } from "@/lib/permissions";
 import { db, dbError } from "@/lib/supabase";
 import { formatPhone, isValidPhone, parseAmount } from "@/lib/format";
 import { getCustomer } from "@/lib/queries";
@@ -31,7 +32,7 @@ export type SaveTxnResult =
   | { ok: false; needsOverpayChoice: true; debt: number; surplus: number; amount: number };
 
 export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
-  await assertSession();
+  const user = await assertUser();
   const p = schema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const v = p.data;
@@ -84,7 +85,7 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const { data: ins, error: insErr } = await db()
     .from("customer_txns")
     .upsert(
-      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false },
+      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date },
       { onConflict: "id", ignoreDuplicates: true },
     )
     .select("id");
@@ -117,7 +118,14 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
 }
 
 export async function deleteCustomerTxn(txnId: string): Promise<{ ok: boolean; message: string }> {
-  await assertSession();
+  const user = await assertUser();
+  if (!isAdmin(user)) {
+    const { data: row, error: rErr } = await db().from("customer_txns").select("created_by,created_at").eq("id", txnId).maybeSingle();
+    if (rErr) return { ok: false, message: dbError(rErr).message };
+    if (!row || !canStaffDelete(user.login, row)) {
+      return { ok: false, message: "Xodim faqat o'zi kiritgan amalni 15 daqiqa ichida o'chira oladi. Adminga murojaat qiling." };
+    }
+  }
   const { data, error } = await db().from("customer_txns").update({ deleted: true }).eq("id", txnId).select("id");
   if (error) return { ok: false, message: dbError(error).message };
   if (!data?.length) return { ok: false, message: "Amal topilmadi" };

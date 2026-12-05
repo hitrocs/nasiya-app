@@ -2,19 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { assertSession } from "@/lib/auth";
+import { assertUser, isAdmin } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
 import { formatPhone, isValidPhone } from "@/lib/format";
-import { getCustomerLite, searchCustomers } from "@/lib/queries";
+import { getCustomer, getCustomerLite, searchCustomers } from "@/lib/queries";
 import type { CustomerLite } from "@/lib/types";
 
 export async function searchCustomersAction(q: string): Promise<CustomerLite[]> {
-  await assertSession();
+  await assertUser();
   return searchCustomers(String(q ?? ""));
 }
 
 export async function getCustomerLiteAction(id: string): Promise<CustomerLite | null> {
-  await assertSession();
+  await assertUser();
   return getCustomerLite(String(id));
 }
 
@@ -27,7 +27,7 @@ const newCustomerSchema = z.object({
 export type CustomerResult = { ok: true; id: string; message: string } | { ok: false; error: string };
 
 export async function createCustomer(input: { name: string; phone: string; note?: string }): Promise<CustomerResult> {
-  await assertSession();
+  await assertUser();
   const p = newCustomerSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const id = crypto.randomUUID();
@@ -47,7 +47,8 @@ const editSchema = z.object({
 });
 
 export async function updateCustomer(id: string, input: { name: string; phone: string; note?: string }): Promise<CustomerResult> {
-  await assertSession();
+  const user = await assertUser();
+  if (!isAdmin(user)) return addMissingPhone(id, input.phone);
   const p = editSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const phone = isValidPhone(p.data.phone) ? formatPhone(p.data.phone) : "";
@@ -60,4 +61,16 @@ export async function updateCustomer(id: string, input: { name: string; phone: s
   if (!data?.length) return { ok: false, error: "Mijoz topilmadi" };
   revalidatePath("/", "layout");
   return { ok: true, id, message: "Saqlandi" };
+}
+
+// Xodim: faqat raqami yo'q mijozga raqam qo'sha oladi (ism va izoh o'zgarmaydi).
+async function addMissingPhone(id: string, phoneRaw: string): Promise<CustomerResult> {
+  if (!isValidPhone(phoneRaw)) return { ok: false, error: "Telefon raqami to'liq kiritilishi shart (+998 XX XXX XX XX)" };
+  const c = await getCustomer(id);
+  if (!c) return { ok: false, error: "Mijoz topilmadi" };
+  if (isValidPhone(c.phone)) return { ok: false, error: "Mijoz ma'lumotlarini faqat admin o'zgartira oladi." };
+  const { error } = await db().from("customers").update({ phone: formatPhone(phoneRaw) }).eq("id", id);
+  if (error) return { ok: false, error: dbError(error).message };
+  revalidatePath("/", "layout");
+  return { ok: true, id, message: "Telefon raqami qo'shildi" };
 }

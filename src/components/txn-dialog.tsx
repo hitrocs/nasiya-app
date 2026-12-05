@@ -16,13 +16,13 @@ function DebtLine({ balance }: { balance: number }) {
   if (balance < 0)
     return (
       <span>
-        Mavjud qarzi: <b className="text-rose-600">−{fmt(-balance)} so'm</b>
+        Mavjud qarzi: <b className="text-debt-600">−{fmt(-balance)} so'm</b>
       </span>
     );
   if (balance > 0)
     return (
       <span>
-        Mavjud qarzi: <b className="text-emerald-600">+{fmt(balance)} so'm</b>
+        Mavjud qarzi: <b className="text-brand-600">+{fmt(balance)} so'm</b>
       </span>
     );
   return <span className="text-slate-500">Qarzi yo'q</span>;
@@ -147,7 +147,7 @@ export function TxnDialog({
           Qarz: <b>{fmt(overpay.debt)}</b> so'm, to'lov: <b>{fmt(overpay.amount)}</b> so'm.
         </p>
         <p className="mb-5 text-slate-600">
-          Ortiqcha <b className="text-emerald-600">{fmt(overpay.surplus)}</b> so'mni haqdor (+) qilaylikmi?
+          Ortiqcha <b className="text-brand-600">{fmt(overpay.surplus)}</b> so'mni haqdor (+) qilaylikmi?
         </p>
         <div className="grid gap-3">
           <Button loading={busy} onClick={() => submit("surplus")}>
@@ -179,7 +179,7 @@ export function TxnDialog({
           <span className="mb-1.5 block text-sm font-medium text-slate-600">Mijoz</span>
 
           {picked ? (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+            <div className="rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="truncate font-semibold text-slate-900">{picked.name}</div>
@@ -200,7 +200,7 @@ export function TxnDialog({
                   </button>
                 )}
               </div>
-              <div className="mt-2 border-t border-emerald-200/70 pt-2 text-sm">
+              <div className="mt-2 border-t border-brand-200/70 pt-2 text-sm">
                 <DebtLine balance={picked.balance} />
               </div>
             </div>
@@ -232,7 +232,7 @@ export function TxnDialog({
                         <span className="block text-xs text-slate-400">{c.phone || "Telefon yo'q"}</span>
                       </span>
                       <span
-                        className={`tabular shrink-0 text-sm font-semibold ${c.balance < 0 ? "text-rose-600" : c.balance > 0 ? "text-emerald-600" : "text-slate-300"}`}
+                        className={`tabular shrink-0 text-sm font-semibold ${c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-300"}`}
                       >
                         {c.balance < 0 ? "−" + fmt(-c.balance) : c.balance > 0 ? "+" + fmt(c.balance) : "0"}
                       </span>
@@ -247,7 +247,7 @@ export function TxnDialog({
                         setMode("new");
                         setNewName(q.trim());
                       }}
-                      className="flex w-full items-center gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700"
+                      className="flex w-full items-center gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-brand-700"
                     >
                       <Plus size={16} />
                       «{q.trim()}» — yangi mijoz qo'shish
@@ -260,13 +260,13 @@ export function TxnDialog({
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
               <input className={inputCls} placeholder="Ism" value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
               {results.some((r) => r.name.toLowerCase().includes(newName.trim().toLowerCase())) && newName.trim() && (
-                <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <p className="rounded-xl bg-accent-50 px-3 py-2 text-xs text-accent-800">
                   Shu nomga o'xshash mijoz bor: {results.slice(0, 3).map((r) => r.name).join(", ")}
                 </p>
               )}
               <div ref={phoneRef}>
                 <PhoneInput value={newPhone} onChange={setNewPhone} />
-                {phoneError && mode === "new" && <p className="mt-1 text-xs font-medium text-rose-600">{phoneError}</p>}
+                {phoneError && mode === "new" && <p className="mt-1 text-xs font-medium text-debt-600">{phoneError}</p>}
                 <p className="mt-1 text-xs text-slate-400">Telefon raqami majburiy: xabarnoma shu raqamga boradi.</p>
               </div>
               <button type="button" onClick={() => setMode("search")} className="text-sm font-medium text-slate-500 underline">
@@ -278,13 +278,13 @@ export function TxnDialog({
 
         {/* ---- Telefon yo'q mavjud mijoz ---- */}
         {needsPhoneFix && (
-          <div ref={phoneRef} className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-3">
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-900">
+          <div ref={phoneRef} className="mb-4 rounded-2xl border border-accent-300 bg-accent-50 p-3">
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-accent-900">
               <Phone size={16} /> Bu mijozning raqami yo'q
             </div>
-            <p className="mb-2 text-xs text-amber-800">Davom etish uchun telefon raqamini kiriting. U mijoz kartasiga saqlanadi.</p>
+            <p className="mb-2 text-xs text-accent-800">Davom etish uchun telefon raqamini kiriting. U mijoz kartasiga saqlanadi.</p>
             <PhoneInput value={fixPhone} onChange={setFixPhone} />
-            {phoneError && <p className="mt-1 text-xs font-medium text-rose-600">{phoneError}</p>}
+            {phoneError && <p className="mt-1 text-xs font-medium text-debt-600">{phoneError}</p>}
           </div>
         )}
 
@@ -297,7 +297,7 @@ export function TxnDialog({
         </Field>
 
         <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 px-4 py-3">
-          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 size-5 accent-emerald-600" />
+          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 size-5 accent-brand-600" />
           <span className="text-sm">
             <span className="flex items-center gap-1.5 font-medium text-slate-800">
               <MessageCircle size={15} /> Mijozga xabar yuborilsin
@@ -308,7 +308,7 @@ export function TxnDialog({
           </span>
         </label>
 
-        {error && <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{error}</p>}
+        {error && <p className="mb-3 rounded-xl bg-debt-50 px-3 py-2 text-sm font-medium text-debt-700">{error}</p>}
 
         <Button type="submit" tone={isDebt ? "danger" : "primary"} loading={busy} className="w-full">
           Saqlash

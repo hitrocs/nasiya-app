@@ -1,19 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Phone, Send } from "lucide-react";
-import { requireSession } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { getCustomer, getCustomerTxns } from "@/lib/queries";
 import { fmt, isValidPhone, signed } from "@/lib/format";
 import { CustomerActions, TxnHistory } from "@/components/customer-detail-client";
 import { Card } from "@/components/ui";
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireSession();
+  await requireUser();
   const { id } = await params;
   const [c, txns] = await Promise.all([getCustomer(id), getCustomerTxns(id)]);
   if (!c) notFound();
 
-  const tone = c.balance < 0 ? "text-rose-600" : c.balance > 0 ? "text-emerald-600" : "text-slate-400";
+  const tone = c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-400";
   const label = c.balance < 0 ? "Nasiya (qarzdor)" : c.balance > 0 ? "Haqdor" : "Balans";
 
   return (
@@ -27,11 +27,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <div className="min-w-0">
             <h1 className="truncate text-xl font-bold">{c.name}</h1>
             {isValidPhone(c.phone) ? (
-              <a href={`tel:${(c.phone ?? "").replace(/\s/g, "")}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+              <a href={`tel:${(c.phone ?? "").replace(/\s/g, "")}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700">
                 <Phone size={14} /> {c.phone}
               </a>
             ) : (
-              <div className="mt-1 text-sm font-medium text-amber-600">Telefon raqami kiritilmagan</div>
+              <div className="mt-1 text-sm font-medium text-accent-700">Telefon raqami kiritilmagan</div>
             )}
             {c.tg_chat_id && (
               <div className="mt-1 flex items-center gap-1.5 text-xs text-sky-600">

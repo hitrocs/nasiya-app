@@ -43,13 +43,13 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-2xl font-extrabold tracking-tight text-brand">
           Mijozlar <span className="text-base font-normal text-slate-400">({customers.length} ta)</span>
         </h1>
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm shadow-emerald-600/25 active:bg-emerald-700"
+          className="flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm shadow-brand-600/25 active:bg-brand-700"
         >
           <Plus size={18} /> Yangi
         </button>
@@ -59,7 +59,7 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
         <button
           type="button"
           onClick={() => setSort("nophone")}
-          className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900"
+          className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-accent-200 bg-accent-50 px-4 py-3 text-left text-sm text-accent-900"
         >
           <PhoneOff size={18} className="shrink-0" />
           <span>
@@ -81,7 +81,7 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
             type="button"
             onClick={() => setSort(k)}
             className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium ${
-              sort === k ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25" : "border border-slate-200 bg-white text-slate-600"
+              sort === k ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25" : "border border-slate-200 bg-white text-slate-600"
             }`}
           >
             {label}
@@ -106,12 +106,12 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
                 {c.tg_chat_id && <Send size={13} className="shrink-0 text-sky-500" aria-label="Telegram ulangan" />}
               </div>
               <div className="truncate text-xs text-slate-400">
-                {isValidPhone(c.phone) ? c.phone : <span className="font-medium text-amber-600">Raqam yo'q</span>}
+                {isValidPhone(c.phone) ? c.phone : <span className="font-medium text-accent-700">Raqam yo'q</span>}
                 {c.note ? ` · ${c.note}` : ""}
               </div>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className={`tabular font-bold ${c.balance < 0 ? "text-rose-600" : c.balance > 0 ? "text-emerald-600" : "text-slate-300"}`}>
+              <span className={`tabular font-bold ${c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-300"}`}>
                 {c.balance === 0 ? "0" : signed(c.balance)}
               </span>
               <ChevronRight size={16} className="text-slate-300" />

@@ -12,14 +12,14 @@ export function HomeActions() {
         <button
           type="button"
           onClick={() => setOpen("debt")}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-rose-600 font-semibold text-white shadow-md shadow-rose-600/25 active:bg-rose-700"
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-debt-600 font-semibold text-white shadow-md shadow-debt-600/25 active:bg-debt-700"
         >
           <Plus size={20} /> Nasiya qo'shish
         </button>
         <button
           type="button"
           onClick={() => setOpen("pay")}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 font-semibold text-white shadow-md shadow-emerald-600/25 active:bg-emerald-700"
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 font-semibold text-white shadow-md shadow-brand-600/25 active:bg-brand-700"
         >
           <HandCoins size={20} /> To'lov qilish
         </button>

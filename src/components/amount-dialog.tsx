@@ -8,7 +8,7 @@ import { newId } from "@/lib/id";
 
 type Tone = "primary" | "danger" | "indigo";
 
-// Kassa va hamkorlar uchun umumiy "summa + izoh" oynasi.
+// Kassa uchun umumiy "summa + izoh" oynasi.
 // txnId bir marta yaratiladi: tugma ikki marta bosilsa ham amal bir marta yoziladi.
 export function AmountDialog({
   title,
@@ -64,7 +64,7 @@ export function AmountDialog({
           <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="ixtiyoriy" maxLength={200} />
         </Field>
         <div className="mb-4 text-xs text-slate-400">Sana: {fmtDateTime(new Date())}</div>
-        {error && <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{error}</p>}
+        {error && <p className="mb-3 rounded-xl bg-debt-50 px-3 py-2 text-sm font-medium text-debt-700">{error}</p>}
         <Button type="submit" tone={tone} loading={busy} className="w-full">
           Saqlash
         </Button>

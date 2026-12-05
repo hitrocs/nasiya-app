@@ -9,9 +9,11 @@ import type { CustomerLite } from "@/lib/types";
 
 export function CustomerFormDialog({
   existing,
+  phoneOnly = false,
   onClose,
 }: {
   existing?: { id: string; name: string; phone: string | null; note: string | null };
+  phoneOnly?: boolean; // xodim: faqat yo'q raqamni qo'sha oladi
   onClose: () => void;
 }) {
   const toast = useToast();
@@ -70,7 +72,7 @@ export function CustomerFormDialog({
   async function save() {
     setError("");
     if (name.trim().length < 2) return setError("Ismni kiriting");
-    if (isNew && !isValidPhone(phone)) return setError("Telefon raqami majburiy: +998 XX XXX XX XX");
+    if ((isNew || phoneOnly) && !isValidPhone(phone)) return setError("Telefon raqami majburiy: +998 XX XXX XX XX");
     setBusy(true);
     try {
       const res = isNew
@@ -93,7 +95,7 @@ export function CustomerFormDialog({
   }
 
   return (
-    <Modal title={isNew ? "Yangi mijoz" : "Tahrirlash"} onClose={busy ? () => {} : onClose}>
+    <Modal title={isNew ? "Yangi mijoz" : phoneOnly ? "Telefon raqamini qo'shish" : "Tahrirlash"} onClose={busy ? () => {} : onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -101,11 +103,11 @@ export function CustomerFormDialog({
         }}
       >
         <Field label="Ism">
-          <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoFocus={isNew} maxLength={80} />
+          <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoFocus={isNew} maxLength={80} disabled={phoneOnly} />
         </Field>
 
         {isNew && similar.length > 0 && (
-          <div className={`-mt-2 mb-4 rounded-xl border px-3 py-2 text-sm ${exact ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
+          <div className={`-mt-2 mb-4 rounded-xl border px-3 py-2 text-sm ${exact ? "border-debt-200 bg-debt-50 text-debt-800" : "border-accent-200 bg-accent-50 text-accent-900"}`}>
             <div className="text-xs font-semibold">
               {exact ? "Bu ismdagi mijoz allaqachon bor:" : "O'xshash ismli mijozlar bor:"}
             </div>
@@ -118,22 +120,24 @@ export function CustomerFormDialog({
         )}
 
         <Field
-          label={isNew ? "Telefon (majburiy)" : "Telefon"}
-          hint={isNew ? "Xabarnoma shu raqamga yuboriladi" : "Eski mijozlar uchun majburiy emas"}
+          label={isNew || phoneOnly ? "Telefon (majburiy)" : "Telefon"}
+          hint={isNew || phoneOnly ? "Xabarnoma shu raqamga yuboriladi" : "Eski mijozlar uchun majburiy emas"}
         >
           <PhoneInput value={phone} onChange={setPhone} />
         </Field>
         {phoneTaken.length > 0 && (
-          <div className="-mt-2 mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <div className="-mt-2 mb-4 rounded-xl border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-900">
             Bu raqam boshqa mijozda ham bor: {phoneTaken.map((c) => c.name).join(", ")}
           </div>
         )}
 
-        <Field label="Izoh">
-          <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
-        </Field>
+        {!phoneOnly && (
+          <Field label="Izoh">
+            <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+          </Field>
+        )}
 
-        {error && <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{error}</p>}
+        {error && <p className="mb-3 rounded-xl bg-debt-50 px-3 py-2 text-sm font-medium text-debt-700">{error}</p>}
         <Button type="submit" loading={busy} className="w-full">
           Saqlash
         </Button>

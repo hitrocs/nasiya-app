@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fmt, signed, formatPhone, isValidPhone, toE164, parseAmount, resolveRange, fmtDateTime, phoneDigits } from "../src/lib/format";
-import { createSessionToken, verifySessionToken } from "../src/lib/session";
+import { createSessionToken, readSessionToken } from "../src/lib/session";
+import { canStaffDelete } from "../src/lib/permissions";
 import { buildSmsText, buildTelegramText } from "../src/lib/messages";
 
 const NB = " ";
@@ -58,19 +59,37 @@ test("sana oralig'i Toshkent vaqti bilan (UTC+5)", () => {
   assert.equal(fmtDateTime("2026-12-04T19:30:00Z"), "05.12.2026 00:30");
 });
 
-test("sessiya tokeni", async () => {
+test("sessiya tokeni: foydalanuvchi va rol", async () => {
   const secret = "0123456789abcdef0123456789abcdef";
-  const t = await createSessionToken(secret);
-  assert.equal(await verifySessionToken(t, secret), true);
-  assert.equal(await verifySessionToken(t, "x".repeat(32)), false);
-  assert.equal(await verifySessionToken(t + "0", secret), false);
-  assert.equal(await verifySessionToken(undefined, secret), false);
-  assert.equal(await verifySessionToken("garbage", secret), false);
-  const expired = `${Date.now() - 1000}.deadbeef`;
-  assert.equal(await verifySessionToken(expired, secret), false);
-  // muddati o'zgartirilgan token (imzo mos kelmaydi)
-  const [, sig] = t.split(".");
-  assert.equal(await verifySessionToken(`${Date.now() + 999999999}.${sig}`, secret), false);
+  const t = await createSessionToken(secret, { uid: "u-1", role: "staff", ver: 3 });
+  const s = await readSessionToken(t, secret);
+  assert.equal(s?.uid, "u-1");
+  assert.equal(s?.role, "staff");
+  assert.equal(s?.ver, 3);
+  assert.equal(await readSessionToken(t, "x".repeat(32)), null);
+  assert.equal(await readSessionToken(t + "0", secret), null);
+  assert.equal(await readSessionToken(undefined, secret), null);
+  assert.equal(await readSessionToken("garbage", secret), null);
+  // rolni "admin"ga almashtirish imzoni buzadi
+  const [payload, sig] = [t.slice(0, t.lastIndexOf(".")), t.slice(t.lastIndexOf(".") + 1)];
+  assert.equal(await readSessionToken(`${payload.replace("staff", "admin")}.${sig}`, secret), null);
+  // muddati o'tgan, lekin to'g'ri imzolangan token
+  const old = await createSessionToken(secret, { uid: "u-1", role: "admin", ver: 1 });
+  const p2 = old.slice(0, old.lastIndexOf(".")).split("~");
+  p2[0] = String(Date.now() - 1000);
+  const { createHmac } = await import("node:crypto");
+  const forged = `${p2.join("~")}.${createHmac("sha256", secret).update(p2.join("~")).digest("hex")}`;
+  assert.equal(await readSessionToken(forged, secret), null);
+});
+
+test("xodim o'chirish huquqi: faqat o'zi, 15 daqiqa ichida", () => {
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  const row = (by: string | null, minAgo: number) => ({ created_by: by, created_at: new Date(now - minAgo * 60_000).toISOString() });
+  assert.equal(canStaffDelete("ali", row("ali", 5), now), true);
+  assert.equal(canStaffDelete("ali", row("ali", 16), now), false);
+  assert.equal(canStaffDelete("ali", row("vali", 1), now), false);
+  assert.equal(canStaffDelete("ali", row(null, 1), now), false);
+  assert.equal(canStaffDelete("ali", { created_by: "ali", created_at: null }, now), false);
 });
 
 test("SMS matni: ASCII, 160 belgidan oshmaydi", () => {
@@ -98,4 +117,11 @@ test("Telegram matni: HTML qochirilgan", () => {
   assert.ok(t.includes("A&lt;b&gt;li"));
   assert.ok(t.includes("Do'kon &amp; Ko"));
   assert.ok(t.includes(`Jami qarz: <b>1${NB}000 so'm</b>`));
+});
+
+test("moizvonki manzili", async () => {
+  const { moizvonkiBase } = await import("../src/lib/sms-url");
+  assert.equal(moizvonkiBase("beshchinor"), "https://beshchinor.moizvonki.ru/api/v1");
+  assert.equal(moizvonkiBase("beshchinor.moizvonki.ru"), "https://beshchinor.moizvonki.ru/api/v1");
+  assert.equal(moizvonkiBase("https://beshchinor.moizvonki.ru/"), "https://beshchinor.moizvonki.ru/api/v1");
 });
