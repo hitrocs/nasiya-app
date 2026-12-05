@@ -52,7 +52,8 @@ export function formatDailyReport(d: DailyReportData): string {
       const parts = [];
       if (s.debtCnt) parts.push(`${s.debtCnt} nasiya (${fmt(s.debtSum)})`);
       if (s.payCnt) parts.push(`${s.payCnt} to'lov (${fmt(s.paySum)})`);
-      L.push(`• ${escHtml(s.login)}: ${parts.join(", ") || "amal yo'q"}`);
+      const who = s.login === "—" ? "eski sayt orqali" : escHtml(s.login);
+      L.push(`• ${who}: ${parts.join(", ") || "amal yo'q"}`);
     }
   }
 
