@@ -212,6 +212,21 @@ export async function getCashEntries(from: Date, to: Date, limit = 60): Promise<
   return (data ?? []).map(mapTxn) as CashEntry[];
 }
 
+// So'nggi chiqimlar (bosh sahifadagi "So'nggi amallar" uchun)
+export async function getRecentExpenses(from: Date, to: Date, limit = 30): Promise<CashEntry[]> {
+  const { data, error } = await db()
+    .from("cash_entries")
+    .select("id,type,amount,note,date,deleted,created_by,created_at,method,category")
+    .eq("type", "out")
+    .not("deleted", "is", true)
+    .gte("date", from.toISOString())
+    .lt("date", to.toISOString())
+    .order("date", { ascending: false })
+    .limit(limit);
+  if (error) throw dbError(error);
+  return (data ?? []).map(mapTxn) as CashEntry[];
+}
+
 // ---------- Xabarnomalar ----------
 export async function getRecentNotifications(limit = 20) {
   const { data, error } = await db()

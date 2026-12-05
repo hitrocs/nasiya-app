@@ -12,10 +12,12 @@
 
 export const METHODS = ["naqd", "humo", "uzcard", "click"] as const;
 export type Method = (typeof METHODS)[number];
+// Chiqim faqat kassadan (naqd) yoki Click orqali to'lanadi
+export const EXPENSE_METHODS = ["naqd", "click"] as const;
 export const METHOD_LABEL: Record<Method, string> = { naqd: "Naqd", humo: "Humo", uzcard: "Uzcard", click: "Click" };
 
 export const EXPENSE_CATEGORIES = [
-  ["tovar", "Tovar (yetkazib beruvchi)"],
+  ["tovar", "Tovar olindi"],
   ["xojalik", "Xo'jalik"],
   ["oylik", "Oylik"],
   ["ijara", "Ijara, kommunal"],

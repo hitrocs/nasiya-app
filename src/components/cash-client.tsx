@@ -10,7 +10,7 @@ import { fmt, fmtTime, parseAmount } from "@/lib/format";
 import { newId } from "@/lib/id";
 import {
   EXPENSE_CATEGORIES,
-  METHODS,
+  EXPENSE_METHODS,
   METHOD_LABEL,
   SALE_CATEGORY,
   categoryLabel,
@@ -60,7 +60,7 @@ export function KassaActions({ day, isToday, flows, closing }: { day: string; is
 // ---------- Click to'lov / chiqim / boshqa kirim ----------
 const ENTRY_TITLE: Record<EntryKind, string> = { click: "Click to'lov", out: "Chiqim", in: "Savdodan boshqa kirim (naqd)" };
 
-function EntryDialog({ kind, day, isToday, onClose }: { kind: EntryKind; day: string; isToday: boolean; onClose: () => void }) {
+export function EntryDialog({ kind, day, isToday, onClose }: { kind: EntryKind; day: string; isToday: boolean; onClose: () => void }) {
   const toast = useToast();
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -130,9 +130,9 @@ function EntryDialog({ kind, day, isToday, onClose }: { kind: EntryKind; day: st
         {isOut && (
           <div className="mb-4">
             <span className="mb-1.5 block text-sm font-medium text-slate-600">Qayerdan to'landi?</span>
-            <div className="grid grid-cols-4 gap-2">
-              {METHODS.map((m) => (
-                <button key={m} type="button" onClick={() => setMethod(m)} className={chip(method === m) + " px-1"}>
+            <div className="grid grid-cols-2 gap-2">
+              {EXPENSE_METHODS.map((m) => (
+                <button key={m} type="button" onClick={() => setMethod(m)} className={chip(method === m)}>
                   {METHOD_LABEL[m]}
                 </button>
               ))}

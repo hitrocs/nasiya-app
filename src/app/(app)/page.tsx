@@ -1,12 +1,13 @@
 import { requireUser } from "@/lib/auth";
 import { ZebraStripes } from "@/components/brand";
 import { fmt, fmtDate, fmtTime, resolveRange } from "@/lib/format";
-import { getAdminOverview, getDebtOverview, getLedgerStats, getRecentCustomerTxns } from "@/lib/queries";
+import { getAdminOverview, getDebtOverview, getRecentExpenses, getLedgerStats, getRecentCustomerTxns } from "@/lib/queries";
+import { METHOD_LABEL, categoryLabel, ymd, type Method } from "@/lib/kassa";
 import { OVERDUE_DAYS } from "@/lib/debt";
 import { RangeFilter } from "@/components/range-filter";
 import { HomeActions } from "@/components/home-actions";
 import { Empty } from "@/components/ui";
-import { Clock, Users } from "lucide-react";
+import { ArrowUpRight, Clock, Users } from "lucide-react";
 import Link from "next/link";
 
 type SP = { r?: string; from?: string; to?: string };
@@ -15,12 +16,36 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   await requireUser(); // admin ham, xodim ham bir xil ko'radi
   const sp = await searchParams;
   const range = resolveRange(sp.r, sp.from, sp.to);
-  const [overview, rs, recent, ov] = await Promise.all([
+  const [overview, rs, txns, cash, ov] = await Promise.all([
     getDebtOverview(),
     getLedgerStats(range.from, range.to),
     getRecentCustomerTxns(range.from, range.to, 30),
+    getRecentExpenses(range.from, range.to, 30),
     getAdminOverview().catch(() => null),
   ]);
+  // So'nggi amallar: nasiya, to'lov va chiqimlar birga, vaqt bo'yicha
+  const recent: RecentItem[] = [
+    ...txns.map((t) => ({
+      id: t.id,
+      kind: t.type,
+      date: t.date,
+      amount: t.amount,
+      title: t.customerName,
+      meta: [t.note, t.seller_name].filter(Boolean).join(" · "),
+      href: `/customers/${t.customer_id}`,
+    })),
+    ...cash.map((e) => ({
+      id: e.id,
+      kind: "out" as const,
+      date: e.date,
+      amount: e.amount,
+      title: `Chiqim: ${categoryLabel(e.category)}`,
+      meta: [METHOD_LABEL[(e.method as Method) ?? "naqd"] ?? "Naqd", e.note].filter(Boolean).join(" · "),
+      href: `/kassa?d=${ymd(new Date(e.date))}`,
+    })),
+  ]
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .slice(0, 30);
   // Kartalardan ochiladigan ro'yxat ham shu davr bilan ochiladi
   const keep = range.key === "today" ? "" : `&r=${range.key}${range.key === "custom" ? `&from=${sp.from ?? ""}${sp.to ? `&to=${sp.to}` : ""}` : ""}`;
   const title = range.key === "today" ? "Bugungi" : range.label + ":";
@@ -79,39 +104,54 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
 }
 
-type Recent = Awaited<ReturnType<typeof getRecentCustomerTxns>>;
+interface RecentItem {
+  id: string;
+  kind: "debt" | "pay" | "out";
+  date: string;
+  amount: number;
+  title: string;
+  meta: string;
+  href: string;
+}
 
-function RecentList({ recent }: { recent: Recent }) {
+const KIND = {
+  debt: { icon: Users, circle: "bg-debt-50 text-debt-600", amount: "text-debt-600", sign: "−" },
+  pay: { icon: Users, circle: "bg-brand-50 text-brand-600", amount: "text-brand-600", sign: "+" },
+  out: { icon: ArrowUpRight, circle: "bg-accent-50 text-accent-700", amount: "text-accent-700", sign: "−" },
+};
+
+function RecentList({ recent }: { recent: RecentItem[] }) {
   return (
-      <div className="space-y-2">
-        {recent.map((t) => (
+    <div className="space-y-2">
+      {recent.map((t) => {
+        const k = KIND[t.kind];
+        const Icon = k.icon;
+        return (
           <Link
             key={t.id}
-            href={`/customers/${t.customer_id}`}
+            href={t.href}
             className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white px-4 py-3 shadow-sm active:bg-slate-50"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className={`grid size-10 shrink-0 place-items-center rounded-full ${t.type === "debt" ? "bg-debt-50 text-debt-600" : "bg-brand-50 text-brand-600"}`}>
-                <Users size={18} />
+              <div className={`grid size-10 shrink-0 place-items-center rounded-full ${k.circle}`}>
+                <Icon size={18} />
               </div>
               <div className="min-w-0">
-                <div className="truncate font-semibold">{t.customerName}</div>
+                <div className="truncate font-semibold">{t.title}</div>
                 <div className="truncate text-xs text-slate-400">
                   {fmtDate(t.date)} {fmtTime(t.date)}
-                  {t.note ? ` · ${t.note}` : ""}
-                  {t.seller_name ? ` · ${t.seller_name}` : ""}
+                  {t.meta ? ` · ${t.meta}` : ""}
                 </div>
               </div>
             </div>
-            <div className={`tabular shrink-0 font-bold ${t.type === "debt" ? "text-debt-600" : "text-brand-600"}`}>
-              {t.type === "debt" ? "−" : "+"}
+            <div className={`tabular shrink-0 font-bold ${k.amount}`}>
+              {k.sign}
               {fmt(t.amount)}
             </div>
           </Link>
-        ))}
-        {recent.length === 0 && <Empty>Bu davrda amal yo'q</Empty>}
-      </div>
+        );
+      })}
+      {recent.length === 0 && <Empty>Bu davrda amal yo'q</Empty>}
+    </div>
   );
 }
-
-

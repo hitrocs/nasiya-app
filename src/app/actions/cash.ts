@@ -31,6 +31,7 @@ export async function addCashEntry(input: z.input<typeof schema>): Promise<{ ok:
   if (!p.success) return { ok: false, message: p.error.issues[0].message };
   const v = p.data;
   if (v.type === "out" && (!v.category || v.category === "savdo")) return { ok: false, message: "Chiqim turini tanlang" };
+  if (v.type === "out" && v.method !== "naqd" && v.method !== "click") return { ok: false, message: "Chiqim naqd yoki Click orqali bo'ladi" };
   // Kirim ikki xil: Click to'lov (savdo, darhol kiritiladi) yoki boshqa kirim (faqat naqd, masalan qaytim uchun pul)
   const isClickSale = v.type === "in" && v.category === "savdo";
   const method = v.type === "out" ? v.method : isClickSale ? "click" : "naqd";
