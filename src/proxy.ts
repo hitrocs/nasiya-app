@@ -14,5 +14,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // login, Telegram webhook, statik fayllar va ikonkalar ochiq
-  matcher: ["/((?!login|kabinet|api/telegram|api/kabinet|_next/static|_next/image|favicon.ico|icon|brand|.*\\.(?:png|jpg|svg|ico|webp)$).*)"],
+  matcher: ["/((?!login|kabinet|api/telegram|api/kabinet|api/cron|_next/static|_next/image|favicon.ico|icon|brand|.*\\.(?:png|jpg|svg|ico|webp)$).*)"],
 };

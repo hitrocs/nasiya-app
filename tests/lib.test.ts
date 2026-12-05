@@ -178,3 +178,45 @@ test("kabinet: har amaldan keyingi qoldiq", async () => {
   assert.deepEqual(r.map((t) => [t.id, t.balanceAfter]), [["3", -30_000], ["2", -20_000], ["1", -50_000]]);
   assert.equal(sumInRange(txns, "debt", new Date("2026-12-01T00:00:00Z"), new Date("2026-12-02T00:00:00Z")), 50_000);
 });
+
+test("qarz yoshi va limit", async () => {
+  const { debtAgeDays, ageLevel, effectiveLimit, exceedsLimit } = await import("../src/lib/debt");
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  const d = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  assert.equal(debtAgeDays({ balance: -100, last_pay: d(10), first_txn: d(90) }, now), 10);
+  assert.equal(debtAgeDays({ balance: -100, last_pay: null, first_txn: d(45) }, now), 45);
+  assert.equal(debtAgeDays({ balance: 0, last_pay: null, first_txn: d(45) }, now), null);
+  assert.equal(ageLevel(29), "ok");
+  assert.equal(ageLevel(30), "overdue");
+  assert.equal(ageLevel(60), "danger");
+  assert.equal(effectiveLimit(null, 500_000), 500_000);
+  assert.equal(effectiveLimit(200_000, 500_000), 200_000);
+  assert.equal(effectiveLimit(null, null), null);
+  assert.deepEqual(exceedsLimit(-450_000, 100_000, 500_000), { exceeds: true, debtAfter: 550_000 });
+  assert.deepEqual(exceedsLimit(-400_000, 100_000, 500_000), { exceeds: false, debtAfter: 500_000 });
+  assert.deepEqual(exceedsLimit(50_000, 100_000, 30_000), { exceeds: true, debtAfter: 50_000 });
+  assert.equal(exceedsLimit(-1_000_000, 1, null).exceeds, false);
+});
+
+test("kunlik hisobot matni", async () => {
+  const { formatDailyReport } = await import("../src/lib/report-format");
+  const t = formatDailyReport({
+    shop: "BESHCHINOR",
+    dateLabel: "05.12.2026",
+    debt: { cnt: 12, sum: 450_000 },
+    pay: { cnt: 4, sum: 300_000 },
+    cash: { inCnt: 3, inSum: 2_000_000, outCnt: 1, outSum: 150_000 },
+    totalDebt: 37_301_100,
+    debtors: 183,
+    overdue: { days: 30, cnt: 153, sum: 32_038_000 },
+    phones: { withPhone: 15, customers: 283, addedToday: 3, tgLinked: 1 },
+    staff: [{ login: "ali", debtCnt: 8, debtSum: 300_000, payCnt: 2, paySum: 100_000 }],
+    topDebt: [{ name: "Vali <aka>", sum: 120_000 }],
+    overLimit: [{ name: "Gani", amount: 90_000 }],
+  });
+  assert.match(t, /Bugun qarz oshdi: <b>150 000 so'm<\/b>/);
+  assert.match(t, /Limitdan oshib yozilgan: 1 ta/);
+  assert.match(t, /Vali &lt;aka&gt;/);
+  assert.match(t, /ali: 8 nasiya/);
+  assert.match(t, /bugun \+3/);
+});

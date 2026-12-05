@@ -2,16 +2,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Phone, Send } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { getCustomer, getCustomerTxns } from "@/lib/queries";
-import { fmt, isValidPhone, signed } from "@/lib/format";
+import { getCustomer, getCustomerTxns, getDefaultCreditLimit } from "@/lib/queries";
+import { ageLevel, debtAgeDays, effectiveLimit } from "@/lib/debt";
+import { fmt, fmtDate, isValidPhone, signed } from "@/lib/format";
 import { CustomerActions, TxnHistory } from "@/components/customer-detail-client";
 import { Card } from "@/components/ui";
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser();
   const { id } = await params;
-  const [c, txns] = await Promise.all([getCustomer(id), getCustomerTxns(id)]);
+  const [c, txns, defLimit] = await Promise.all([getCustomer(id), getCustomerTxns(id), getDefaultCreditLimit().catch(() => null)]);
   if (!c) notFound();
+  const age = debtAgeDays(c);
+  const level = ageLevel(age);
+  const limit = effectiveLimit(c.credit_limit, defLimit);
+  const debt = Math.max(0, -c.balance);
+  const overLimit = limit != null && debt > limit;
 
   const tone = c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-400";
   const label = c.balance < 0 ? "Nasiya (qarzdor)" : c.balance > 0 ? "Haqdor" : "Balans";
@@ -43,6 +49,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <CustomerActions
             customer={{ id: c.id, name: c.name, phone: c.phone, balance: c.balance, tg: c.tg_chat_id != null }}
             note={c.note}
+            creditLimit={c.credit_limit}
           />
         </div>
         <div className="mt-4 border-t border-slate-100 pt-3">
@@ -51,6 +58,38 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <span className="text-sm text-slate-400"> so'm</span>
         </div>
         <div className="mt-1 text-xs text-slate-400">Amallar soni: {fmt(c.txn_count)} ta</div>
+
+        {c.balance < 0 && (
+          <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+            <div
+              className={`rounded-xl px-3 py-2 ${
+                level === "danger" ? "bg-debt-50 text-debt-800" : level === "overdue" ? "bg-accent-50 text-accent-800" : "bg-slate-50 text-slate-600"
+              }`}
+            >
+              {c.last_pay ? (
+                <>
+                  Oxirgi to'lov: <b>{fmtDate(c.last_pay)}</b>
+                  {age != null && <> · {age} kun oldin</>}
+                </>
+              ) : (
+                <>
+                  Hali to'lamagan{age != null && <> · birinchi nasiyadan <b>{age} kun</b> o'tdi</>}
+                </>
+              )}
+            </div>
+            <div className={`rounded-xl px-3 py-2 ${overLimit ? "bg-debt-50 text-debt-800" : "bg-slate-50 text-slate-600"}`}>
+              {limit != null ? (
+                <>
+                  Limit: <b>{fmt(limit)} so'm</b>
+                  {c.credit_limit == null && " (umumiy)"}
+                  {overLimit && <> · <b>oshgan</b></>}
+                </>
+              ) : (
+                "Limit belgilanmagan"
+              )}
+            </div>
+          </div>
+        )}
       </Card>
 
       <h2 className="mb-2 font-semibold text-slate-700">Tarix</h2>

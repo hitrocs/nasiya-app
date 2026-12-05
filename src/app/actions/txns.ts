@@ -6,7 +6,8 @@ import { assertUser, isAdmin } from "@/lib/auth";
 import { canStaffDelete } from "@/lib/permissions";
 import { db, dbError } from "@/lib/supabase";
 import { formatPhone, isValidPhone, parseAmount } from "@/lib/format";
-import { getCustomer } from "@/lib/queries";
+import { getCustomer, getDefaultCreditLimit } from "@/lib/queries";
+import { effectiveLimit, exceedsLimit } from "@/lib/debt";
 import { notifyCustomer, outcomeText } from "@/lib/notify";
 import type { NotifyOutcome } from "@/lib/types";
 
@@ -18,6 +19,7 @@ const schema = z
     note: z.string().trim().max(200).optional(),
     notify: z.boolean().optional(), // e'tiborga olinmaydi: xabarnoma doim yuboriladi
     overpay: z.enum(["surplus", "cap"]).optional(),
+    limitOk: z.boolean().optional(), // limitdan oshishini sotuvchi tasdiqladi
     customerId: z.string().min(1).max(64).optional(),
     newCustomer: z.object({ name: z.string().trim().min(2).max(80), phone: z.string() }).optional(),
     phone: z.string().optional(), // telefoni yo'q mavjud mijoz uchun
@@ -29,7 +31,8 @@ export type TxnInput = z.input<typeof schema>;
 export type SaveTxnResult =
   | { ok: true; message: string; notify?: NotifyOutcome; customerId: string }
   | { ok: false; error: string; field?: "phone" | "name" | "amount" }
-  | { ok: false; needsOverpayChoice: true; debt: number; surplus: number; amount: number };
+  | { ok: false; needsOverpayChoice: true; debt: number; surplus: number; amount: number }
+  | { ok: false; needsLimitConfirm: true; limit: number; currentDebt: number; debtAfter: number };
 
 export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const user = await assertUser();
@@ -47,7 +50,13 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
     customerId = crypto.randomUUID();
     const { error } = await db()
       .from("customers")
-      .insert({ id: customerId, name: v.newCustomer.name, phone: formatPhone(v.newCustomer.phone), note: "" });
+      .insert({
+        id: customerId,
+        name: v.newCustomer.name,
+        phone: formatPhone(v.newCustomer.phone),
+        note: "",
+        phone_updated_at: new Date().toISOString(),
+      });
     if (error) return { ok: false, error: dbError(error).message };
   }
 
@@ -62,12 +71,28 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
         field: "phone",
       };
     }
-    const { error } = await db().from("customers").update({ phone: formatPhone(v.phone) }).eq("id", customer.id);
+    const { error } = await db()
+      .from("customers")
+      .update({ phone: formatPhone(v.phone), phone_updated_at: new Date().toISOString() })
+      .eq("id", customer.id);
     if (error) return { ok: false, error: dbError(error).message };
     customer = { ...customer, phone: formatPhone(v.phone) };
   }
 
-  // 2) To'lov qarzdan oshsa, tanlov so'raymiz
+  // 2a) Nasiya limiti: oshsa, sotuvchidan tasdiq so'raymiz (bloklamaymiz, lekin belgilab qo'yamiz)
+  let overLimit = false;
+  if (v.type === "debt") {
+    const limit = effectiveLimit(customer.credit_limit, await getDefaultCreditLimit().catch(() => null));
+    const chk = exceedsLimit(customer.balance, v.amount, limit);
+    if (chk.exceeds && limit != null) {
+      if (!v.limitOk) {
+        return { ok: false, needsLimitConfirm: true, limit, currentDebt: Math.max(0, -customer.balance), debtAfter: chk.debtAfter };
+      }
+      overLimit = true;
+    }
+  }
+
+  // 2b) To'lov qarzdan oshsa, tanlov so'raymiz
   let amount = v.amount;
   if (v.type === "pay") {
     const debt = Math.max(0, -customer.balance);
@@ -85,7 +110,7 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const { data: ins, error: insErr } = await db()
     .from("customer_txns")
     .upsert(
-      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date },
+      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit },
       { onConflict: "id", ignoreDuplicates: true },
     )
     .select("id");

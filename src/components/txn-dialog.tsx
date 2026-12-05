@@ -53,6 +53,7 @@ export function TxnDialog({
   const [error, setError] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [overpay, setOverpay] = useState<{ debt: number; surplus: number; amount: number } | null>(null);
+  const [limitWarn, setLimitWarn] = useState<{ limit: number; currentDebt: number; debtAfter: number } | null>(null);
 
   const txnId = useRef(newId());
   const phoneRef = useRef<HTMLDivElement>(null);
@@ -83,7 +84,7 @@ export function TxnDialog({
   const customerHasPhone = !!picked && isValidPhone(picked.phone);
   const needsPhoneFix = !!picked && !customerHasPhone;
 
-  async function submit(overpayChoice?: "surplus" | "cap") {
+  async function submit(overpayChoice?: "surplus" | "cap", limitOk?: boolean) {
     setError("");
     setPhoneError("");
     const amt = parseAmount(amount);
@@ -109,6 +110,7 @@ export function TxnDialog({
         note: note.trim(),
         notify: true,
         overpay: overpayChoice,
+        limitOk,
         customerId: picked?.id,
         newCustomer: !picked && mode === "new" ? { name: newName.trim(), phone: newPhone } : undefined,
         phone: needsPhoneFix ? fixPhone : undefined,
@@ -128,6 +130,10 @@ export function TxnDialog({
       onClose();
       return;
     }
+    if ("needsLimitConfirm" in res) {
+      setLimitWarn({ limit: res.limit, currentDebt: res.currentDebt, debtAfter: res.debtAfter });
+      return;
+    }
     if ("needsOverpayChoice" in res) {
       setOverpay({ debt: res.debt, surplus: res.surplus, amount: res.amount });
       return;
@@ -138,6 +144,36 @@ export function TxnDialog({
   }
 
   const title = isDebt ? "Nasiya qo'shish" : "To'lov qilish";
+
+  if (limitWarn) {
+    return (
+      <Modal title="Nasiya limiti oshyapti" onClose={() => (busy ? undefined : setLimitWarn(null))}>
+        <div className="mb-4 rounded-2xl border border-debt-200 bg-debt-50 p-4 text-sm text-debt-900">
+          <div className="flex justify-between">
+            <span>Limit</span>
+            <b className="tabular">{fmt(limitWarn.limit)} so'm</b>
+          </div>
+          <div className="flex justify-between">
+            <span>Hozirgi qarz</span>
+            <b className="tabular">{fmt(limitWarn.currentDebt)} so'm</b>
+          </div>
+          <div className="mt-1 flex justify-between border-t border-debt-200 pt-1">
+            <span>Yozilgandan keyin</span>
+            <b className="tabular text-debt-700">{fmt(limitWarn.debtAfter)} so'm</b>
+          </div>
+        </div>
+        <p className="mb-5 text-sm text-slate-600">Baribir yozilsinmi? Bu nasiya kunlik hisobotda "limitdan oshgan" deb ko'rsatiladi.</p>
+        <div className="grid gap-3">
+          <Button tone="danger" loading={busy} onClick={() => submit(undefined, true)}>
+            Ha, baribir yozish
+          </Button>
+          <Button tone="soft" disabled={busy} onClick={() => setLimitWarn(null)}>
+            Bekor qilish
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
 
   if (overpay) {
     return (

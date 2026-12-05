@@ -14,9 +14,11 @@ import type { CustomerLite, CustomerTxn } from "@/lib/types";
 export function CustomerActions({
   customer,
   note,
+  creditLimit = null,
 }: {
   customer: CustomerLite;
   note: string | null;
+  creditLimit?: number | null;
 }) {
   const [dialog, setDialog] = useState<"debt" | "pay" | "edit" | null>(null);
   const me = useMe();
@@ -55,7 +57,7 @@ export function CustomerActions({
       {(dialog === "debt" || dialog === "pay") && <TxnDialog type={dialog} fixedCustomer={customer} onClose={() => setDialog(null)} />}
       {dialog === "edit" && (
         <CustomerFormDialog
-          existing={{ id: customer.id, name: customer.name, phone: customer.phone, note }}
+          existing={{ id: customer.id, name: customer.name, phone: customer.phone, note, creditLimit }}
           phoneOnly={phoneOnly}
           onClose={() => setDialog(null)}
         />

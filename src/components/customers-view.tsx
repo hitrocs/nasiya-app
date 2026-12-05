@@ -6,21 +6,34 @@ import { ChevronRight, PhoneOff, Plus, Search, Send } from "lucide-react";
 import { CustomerFormDialog } from "@/components/customer-form-dialog";
 import { Empty, inputCls } from "@/components/ui";
 import { isValidPhone, phoneDigits, signed } from "@/lib/format";
+import { OVERDUE_DAYS, ageLevel, debtAgeDays, effectiveLimit } from "@/lib/debt";
 import type { CustomerRow } from "@/lib/types";
 
-type Sort = "all" | "debtors" | "most" | "least" | "nophone";
+export type Sort = "all" | "debtors" | "overdue" | "most" | "least" | "nophone";
 
 const FILTERS: [Sort, string][] = [
   ["all", "Hammasi"],
   ["debtors", "Faqat qarzdorlar"],
+  ["overdue", `${OVERDUE_DAYS}+ kun to'lamagan`],
   ["most", "Eng ko'p"],
   ["least", "Eng oz"],
   ["nophone", "Raqami yo'q"],
 ];
 
-export function CustomersView({ customers }: { customers: CustomerRow[] }) {
+export function CustomersView({
+  customers,
+  initialSort = "all",
+  defaultLimit = null,
+}: {
+  customers: CustomerRow[];
+  initialSort?: Sort;
+  defaultLimit?: number | null;
+}) {
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<Sort>("all");
+  const [sort, setSort] = useState<Sort>(initialSort);
+  // Qarz yoshi bir marta hisoblanadi (sahifa ochilgan vaqt bo'yicha)
+  const [now] = useState(() => Date.now());
+  const ages = useMemo(() => new Map(customers.map((c) => [c.id, debtAgeDays(c, now)])), [customers, now]);
   const [adding, setAdding] = useState(false);
 
   const noPhoneDebtors = useMemo(() => customers.filter((c) => c.balance < 0 && !isValidPhone(c.phone)).length, [customers]);
@@ -34,11 +47,18 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
       l = l.filter((c) => c.name.toLowerCase().includes(term) || (digits.length >= 3 && phoneDigits(c.phone).includes(digits)));
     }
     if (sort === "debtors") l = l.filter((c) => c.balance < 0);
-    if (sort === "nophone") l = l.filter((c) => !isValidPhone(c.phone));
+    // Raqami yo'qlar: eng katta qarzdorlar birinchi (avval ulardan raqam so'raladi)
+    if (sort === "nophone") l = l.filter((c) => !isValidPhone(c.phone)).sort((a, b) => a.balance - b.balance);
+    if (sort === "overdue")
+      l = l.filter((c) => (ages.get(c.id) ?? -1) >= OVERDUE_DAYS).sort((a, b) => (ages.get(b.id) ?? 0) - (ages.get(a.id) ?? 0));
     if (sort === "most") l = [...l].sort((a, b) => a.balance - b.balance);
     if (sort === "least") l = [...l].sort((a, b) => b.balance - a.balance);
     return l;
-  }, [customers, q, sort]);
+  }, [customers, q, sort, ages]);
+  const overdueSum = useMemo(
+    () => (sort === "overdue" ? list.reduce((s, c) => s + Math.max(0, -c.balance), 0) : 0),
+    [list, sort],
+  );
 
   return (
     <div>
@@ -91,6 +111,12 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
 
       <div className="mb-2 text-sm text-slate-500">
         Ko'rsatilyapti: <b>{list.length} ta</b>
+        {sort === "overdue" && list.length > 0 && (
+          <>
+            {" "}
+            · jami <b className="text-debt-600">{signed(-overdueSum)}</b> so'm
+          </>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -111,6 +137,13 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
               </div>
             </div>
             <div className="flex items-center gap-1.5">
+              <AgeBadge days={ages.get(c.id) ?? null} />
+              {(() => {
+                const lim = effectiveLimit(c.credit_limit, defaultLimit);
+                return lim != null && -c.balance > lim ? (
+                  <span className="rounded-full bg-debt-600 px-1.5 py-0.5 text-[10px] font-bold text-white">limit</span>
+                ) : null;
+              })()}
               <span className={`tabular font-bold ${c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-300"}`}>
                 {c.balance === 0 ? "0" : signed(c.balance)}
               </span>
@@ -124,5 +157,20 @@ export function CustomersView({ customers }: { customers: CustomerRow[] }) {
 
       {adding && <CustomerFormDialog onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+function AgeBadge({ days }: { days: number | null }) {
+  const level = ageLevel(days);
+  if (level === "ok" || days == null) return null;
+  return (
+    <span
+      className={`tabular rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+        level === "danger" ? "bg-debt-50 text-debt-700" : "bg-accent-50 text-accent-700"
+      }`}
+      title="Oxirgi to'lovdan beri"
+    >
+      {days} kun
+    </span>
   );
 }

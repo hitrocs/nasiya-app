@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { fmt, fmtDate, fmtTime, phoneDigits } from "@/lib/format";
 import { customersByChat, customersByPhone } from "@/lib/queries";
 import { cabinetInlineButton, cabinetUrl, esc, tgSend } from "@/lib/telegram";
+import { parseAdminLinkCode } from "@/lib/report";
 import type { CustomerRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -112,6 +113,25 @@ async function handle(msg: TgMessage) {
 
   const text = (msg.text ?? "").trim();
   const cmd = text.split(/[\s@]/)[0].toLowerCase();
+
+  // Admin kunlik hisobotni ulayapti: /start adm_<kod>
+  if (cmd === "/start" && text.split(/\s+/)[1]?.startsWith("adm_")) {
+    const uid = parseAdminLinkCode(text.split(/\s+/)[1]);
+    if (!uid) return tgSend(chatId, "Havola noto'g'ri yoki eskirgan. Saytdagi Sozlamalardan qayta oching.");
+    const { data } = await db()
+      .from("app_users")
+      .update({ tg_chat_id: chatId, tg_linked_at: new Date().toISOString() })
+      .eq("id", uid)
+      .eq("role", "admin")
+      .eq("active", true)
+      .select("name");
+    if (!data?.length) return tgSend(chatId, "Admin hisobi topilmadi.");
+    return tgSend(
+      chatId,
+      `✅ <b>${esc(String(data[0].name || "Admin"))}</b>, kunlik hisobot shu chatga keladi: har kuni kechqurun soat 21:00 atrofida.`,
+      NO_KEYBOARD,
+    );
+  }
 
   if (cmd === "/start") {
     const linked = await customersByChat(chatId);

@@ -1,8 +1,10 @@
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/supabase";
+import { ReportSettings } from "@/components/report-settings";
 import { configStatus, env } from "@/lib/env";
 import { fmtDateTime } from "@/lib/format";
-import { getRecentNotifications, listUsers } from "@/lib/queries";
+import { getDefaultCreditLimit, getRecentNotifications, listUsers } from "@/lib/queries";
 import { UsersPanel } from "@/components/users-client";
 import { SettingsActions } from "@/components/settings-client";
 import { Card, Empty } from "@/components/ui";
@@ -27,9 +29,14 @@ const STATUS_STYLE: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { sent: "yuborildi", failed: "xato", skipped: "o'tkazildi" };
 
 export default async function SettingsPage() {
-  await requireUser("admin");
+  const me = await requireUser("admin");
   const cfg = configStatus();
-  const users = await listUsers();
+  const [users, defaultLimit, meRow] = await Promise.all([
+    listUsers(),
+    getDefaultCreditLimit().catch(() => null),
+    db().from("app_users").select("tg_chat_id").eq("id", me.id).maybeSingle(),
+  ]);
+  const reportLinked = meRow.data?.tg_chat_id != null;
   let logs: Awaited<ReturnType<typeof getRecentNotifications>> = [];
   let logError = "";
   try {
@@ -44,6 +51,7 @@ export default async function SettingsPage() {
       <h1 className="mb-4 text-2xl font-extrabold tracking-tight text-brand">Sozlamalar</h1>
 
       <UsersPanel users={users} />
+      <ReportSettings linked={reportLinked} defaultLimit={defaultLimit} />
 
       <Card className="mb-3">
         <h2 className="mb-1 font-semibold">Holat</h2>

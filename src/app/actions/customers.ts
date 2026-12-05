@@ -33,7 +33,7 @@ export async function createCustomer(input: { name: string; phone: string; note?
   const id = crypto.randomUUID();
   const { error } = await db()
     .from("customers")
-    .insert({ id, name: p.data.name, phone: formatPhone(p.data.phone), note: p.data.note ?? "" });
+    .insert({ id, name: p.data.name, phone: formatPhone(p.data.phone), note: p.data.note ?? "", phone_updated_at: new Date().toISOString() });
   if (error) return { ok: false, error: dbError(error).message };
   revalidatePath("/", "layout");
   return { ok: true, id, message: "Mijoz qo'shildi" };
@@ -46,15 +46,26 @@ const editSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
 
-export async function updateCustomer(id: string, input: { name: string; phone: string; note?: string }): Promise<CustomerResult> {
+export async function updateCustomer(
+  id: string,
+  input: { name: string; phone: string; note?: string; creditLimit?: number | null },
+): Promise<CustomerResult> {
   const user = await assertUser();
   if (!isAdmin(user)) return addMissingPhone(id, input.phone);
   const p = editSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const phone = isValidPhone(p.data.phone) ? formatPhone(p.data.phone) : "";
+  const before = await getCustomer(id);
+  const limit = input.creditLimit;
+  const patch: Record<string, unknown> = { name: p.data.name, phone, note: p.data.note ?? "" };
+  if (limit !== undefined) {
+    if (limit !== null && (!Number.isInteger(limit) || limit < 0 || limit > 1_000_000_000_000)) return { ok: false, error: "Limit noto'g'ri" };
+    patch.credit_limit = limit && limit > 0 ? limit : null;
+  }
+  if (phone && phone !== (before?.phone ?? "")) patch.phone_updated_at = new Date().toISOString();
   const { data, error } = await db()
     .from("customers")
-    .update({ name: p.data.name, phone, note: p.data.note ?? "" })
+    .update(patch)
     .eq("id", id)
     .select("id");
   if (error) return { ok: false, error: dbError(error).message };
@@ -69,7 +80,10 @@ async function addMissingPhone(id: string, phoneRaw: string): Promise<CustomerRe
   const c = await getCustomer(id);
   if (!c) return { ok: false, error: "Mijoz topilmadi" };
   if (isValidPhone(c.phone)) return { ok: false, error: "Mijoz ma'lumotlarini faqat admin o'zgartira oladi." };
-  const { error } = await db().from("customers").update({ phone: formatPhone(phoneRaw) }).eq("id", id);
+  const { error } = await db()
+    .from("customers")
+    .update({ phone: formatPhone(phoneRaw), phone_updated_at: new Date().toISOString() })
+    .eq("id", id);
   if (error) return { ok: false, error: dbError(error).message };
   revalidatePath("/", "layout");
   return { ok: true, id, message: "Telefon raqami qo'shildi" };

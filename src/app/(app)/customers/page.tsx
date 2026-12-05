@@ -1,9 +1,12 @@
 import { requireUser } from "@/lib/auth";
-import { listCustomers } from "@/lib/queries";
-import { CustomersView } from "@/components/customers-view";
+import { getDefaultCreditLimit, listCustomers } from "@/lib/queries";
+import { CustomersView, type Sort } from "@/components/customers-view";
 
-export default async function CustomersPage() {
+const SORTS: Sort[] = ["all", "debtors", "overdue", "most", "least", "nophone"];
+
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   await requireUser();
-  const customers = await listCustomers();
-  return <CustomersView customers={customers} />;
+  const [{ f }, customers, defaultLimit] = await Promise.all([searchParams, listCustomers(), getDefaultCreditLimit().catch(() => null)]);
+  const initial = SORTS.includes(f as Sort) ? (f as Sort) : "all";
+  return <CustomersView customers={customers} initialSort={initial} defaultLimit={defaultLimit} />;
 }

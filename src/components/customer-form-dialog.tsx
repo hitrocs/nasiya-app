@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createCustomer, searchCustomersAction, updateCustomer } from "@/app/actions/customers";
-import { Button, Field, Modal, PhoneInput, inputCls } from "@/components/ui";
+import { AmountInput, Button, Field, Modal, PhoneInput, inputCls } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { formatPhone, isValidPhone, phoneDigits } from "@/lib/format";
 import type { CustomerLite } from "@/lib/types";
@@ -12,7 +12,7 @@ export function CustomerFormDialog({
   phoneOnly = false,
   onClose,
 }: {
-  existing?: { id: string; name: string; phone: string | null; note: string | null };
+  existing?: { id: string; name: string; phone: string | null; note: string | null; creditLimit?: number | null };
   phoneOnly?: boolean; // xodim: faqat yo'q raqamni qo'sha oladi
   onClose: () => void;
 }) {
@@ -21,6 +21,7 @@ export function CustomerFormDialog({
   const [name, setName] = useState(existing?.name ?? "");
   const [phone, setPhone] = useState(existing?.phone ? formatPhone(existing.phone) : "");
   const [note, setNote] = useState(existing?.note ?? "");
+  const [limit, setLimit] = useState(existing?.creditLimit ? String(existing.creditLimit) : "");
   const [simFound, setSimFound] = useState<{ q: string; items: CustomerLite[] }>({ q: "", items: [] });
   const [phoneFound, setPhoneFound] = useState<{ q: string; items: CustomerLite[] }>({ q: "", items: [] });
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,12 @@ export function CustomerFormDialog({
     try {
       const res = isNew
         ? await createCustomer({ name, phone, note })
-        : await updateCustomer(existing!.id, { name, phone, note });
+        : await updateCustomer(existing!.id, {
+            name,
+            phone,
+            note,
+            ...(phoneOnly ? {} : { creditLimit: limit ? parseInt(limit, 10) : null }),
+          });
       if (res.ok) {
         toast(res.message, "success");
         onClose();
@@ -134,6 +140,12 @@ export function CustomerFormDialog({
         {!phoneOnly && (
           <Field label="Izoh">
             <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+          </Field>
+        )}
+
+        {!isNew && !phoneOnly && (
+          <Field label="Nasiya limiti (so'm)" hint="Bo'sh qoldirilsa, Sozlamalardagi umumiy limit ishlaydi">
+            <AmountInput value={limit} onChange={setLimit} />
           </Field>
         )}
 

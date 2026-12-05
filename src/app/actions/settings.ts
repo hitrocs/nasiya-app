@@ -10,6 +10,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { sendSms } from "@/lib/sms";
 import { db, dbError } from "@/lib/supabase";
 import { setupBot } from "@/lib/telegram";
+import { adminLinkCode, sendDailyReport } from "@/lib/report";
 
 type Res = { ok: boolean; message: string };
 
@@ -106,4 +107,41 @@ export async function changeOwnPassword(current: string, next: string): Promise<
   const { error } = await db().from("app_users").update({ pass_hash: await hashPassword(p.data) }).eq("id", me.id);
   if (error) return { ok: false, message: dbError(error).message };
   return { ok: true, message: "Parolingiz o'zgartirildi" };
+}
+
+// ---------- Kunlik hisobot (faqat admin) ----------
+export async function getReportLink(): Promise<Res & { url?: string }> {
+  const me = await assertUser("admin");
+  const bot = env.tgUsername()?.replace(/^@/, "");
+  if (!bot || !env.tgToken()) return { ok: false, message: "Telegram bot sozlanmagan" };
+  return { ok: true, message: "", url: `https://t.me/${bot}?start=${adminLinkCode(me.id)}` };
+}
+
+export async function unlinkReport(): Promise<Res> {
+  const me = await assertUser("admin");
+  const { error } = await db().from("app_users").update({ tg_chat_id: null, tg_linked_at: null }).eq("id", me.id);
+  if (error) return { ok: false, message: dbError(error).message };
+  revalidatePath("/sozlamalar");
+  return { ok: true, message: "Hisobot uzildi" };
+}
+
+export async function sendReportNow(): Promise<Res> {
+  await assertUser("admin");
+  try {
+    const r = await sendDailyReport();
+    if (!r.recipients) return { ok: false, message: "Hisobot uchun Telegram ulanmagan. Avval «Telegramga ulash» ni bosing." };
+    return r.failed ? { ok: false, message: `Yuborildi: ${r.sent}, xato: ${r.failed}` } : { ok: true, message: "Hisobot Telegramga yuborildi" };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Yuborilmadi" };
+  }
+}
+
+export async function setDefaultCreditLimit(amount: number | null): Promise<Res> {
+  await assertUser("admin");
+  if (amount !== null && (!Number.isInteger(amount) || amount < 0 || amount > 1_000_000_000_000)) return { ok: false, message: "Limit noto'g'ri" };
+  const value = amount && amount > 0 ? amount : null;
+  const { error } = await db().from("app_settings").upsert({ key: "default_credit_limit", value, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: dbError(error).message };
+  revalidatePath("/", "layout");
+  return { ok: true, message: value ? "Umumiy limit saqlandi" : "Umumiy limit olib tashlandi" };
 }

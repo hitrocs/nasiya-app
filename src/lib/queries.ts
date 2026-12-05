@@ -1,6 +1,7 @@
 import "server-only";
 import { db, dbError } from "@/lib/supabase";
 import { phoneDigits } from "@/lib/format";
+import { OVERDUE_DAYS } from "@/lib/debt";
 import type {
   CashEntry,
   CustomerLite,
@@ -21,6 +22,9 @@ function mapCustomer(r: Record<string, unknown>): CustomerRow {
     last_txn: (r.last_txn as string | null) ?? null,
     tg_chat_id: r.tg_chat_id == null ? null : num(r.tg_chat_id),
     tg_notify: r.tg_notify !== false,
+    last_pay: (r.last_pay as string | null) ?? null,
+    first_txn: (r.first_txn as string | null) ?? null,
+    credit_limit: r.credit_limit == null ? null : num(r.credit_limit),
   };
 }
 
@@ -53,7 +57,7 @@ export async function getLedgerStats(from: Date, to: Date) {
 export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30) {
   const { data, error } = await db()
     .from("customer_txns")
-    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at")
+    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at,over_limit")
     .not("deleted", "is", true)
     .gte("date", from.toISOString())
     .lt("date", to.toISOString())
@@ -75,7 +79,7 @@ export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30) {
 export async function listCustomers(): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
     .order("name", { ascending: true })
     .limit(5000);
   if (error) throw dbError(error);
@@ -85,7 +89,7 @@ export async function listCustomers(): Promise<CustomerRow[]> {
 export async function getCustomer(id: string): Promise<CustomerRow | null> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
     .eq("id", id)
     .maybeSingle();
   if (error) throw dbError(error);
@@ -141,7 +145,7 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
   if (!ids.length) return [];
   const res = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
     .in("id", ids);
   if (res.error) throw dbError(res.error);
   return (res.data ?? []).map(mapCustomer);
@@ -150,7 +154,7 @@ export async function customersByPhone(digits: string): Promise<CustomerRow[]> {
 export async function customersByChat(chatId: number): Promise<CustomerRow[]> {
   const { data, error } = await db()
     .from("customer_summary")
-    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify")
+    .select("id,name,phone,note,balance,txn_count,last_txn,tg_chat_id,tg_notify,last_pay,first_txn,credit_limit")
     .eq("tg_chat_id", chatId);
   if (error) throw dbError(error);
   return (data ?? []).map(mapCustomer);
@@ -230,4 +234,55 @@ export async function listUsers(): Promise<AppUserRow[]> {
     .order("login", { ascending: true });
   if (error) throw dbError(error);
   return (data ?? []) as AppUserRow[];
+}
+
+// ---------- Qarz nazorati va hisobot ----------
+
+export async function getAdminOverview(overdueDays = OVERDUE_DAYS) {
+  const { data, error } = await db().rpc("admin_overview", { p_overdue_days: overdueDays });
+  if (error) throw dbError(error);
+  const r = (Array.isArray(data) ? data[0] : data) ?? {};
+  return {
+    customers: num(r.customers),
+    withPhone: num(r.with_phone),
+    tgLinked: num(r.tg_linked),
+    debtors: num(r.debtors),
+    debtorsNoPhone: num(r.debtors_no_phone),
+    overdueCnt: num(r.overdue_cnt),
+    overdueSum: num(r.overdue_sum),
+  };
+}
+
+export async function getStaffDayStats(from: Date, to: Date) {
+  const { data, error } = await db().rpc("staff_day_stats", { p_from: from.toISOString(), p_to: to.toISOString() });
+  if (error) throw dbError(error);
+  return (data ?? []).map((r: Record<string, unknown>) => ({
+    login: String(r.login),
+    debtCnt: num(r.debt_cnt),
+    debtSum: num(r.debt_sum),
+    payCnt: num(r.pay_cnt),
+    paySum: num(r.pay_sum),
+    overLimitCnt: num(r.over_limit_cnt),
+  }));
+}
+
+// Umumiy sozlamalar (kalit-qiymat)
+export async function getSetting<T>(key: string, fallback: T): Promise<T> {
+  const { data, error } = await db().from("app_settings").select("value").eq("key", key).maybeSingle();
+  if (error) throw dbError(error);
+  return data ? (data.value as T) : fallback;
+}
+
+export async function getDefaultCreditLimit(): Promise<number | null> {
+  const v = await getSetting<number | null>("default_credit_limit", null);
+  return typeof v === "number" && v > 0 ? v : null;
+}
+
+export async function countPhonesAddedSince(since: Date): Promise<number> {
+  const { count, error } = await db()
+    .from("customers")
+    .select("id", { count: "exact", head: true })
+    .gte("phone_updated_at", since.toISOString());
+  if (error) throw dbError(error);
+  return count ?? 0;
 }

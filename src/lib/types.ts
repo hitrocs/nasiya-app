@@ -8,6 +8,9 @@ export interface CustomerRow {
   last_txn: string | null;
   tg_chat_id: number | null;
   tg_notify: boolean;
+  last_pay: string | null;
+  first_txn: string | null;
+  credit_limit: number | null; // bo'sh = umumiy limit
 }
 
 export interface CustomerLite {
@@ -28,6 +31,7 @@ export interface CustomerTxn {
   deleted: boolean;
   created_by?: string | null;
   created_at?: string | null;
+  over_limit?: boolean;
 }
 
 export interface CashEntry {
