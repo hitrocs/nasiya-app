@@ -1,4 +1,5 @@
-import { CheckCircle2, CircleAlert } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, CircleAlert, QrCode } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/supabase";
 import { ReportSettings } from "@/components/report-settings";
@@ -52,6 +53,13 @@ export default async function SettingsPage() {
 
       <UsersPanel users={users} />
       <ReportSettings linked={reportLinked} defaultLimit={defaultLimit} />
+      <Link href="/qr" className="mb-3 flex items-center gap-3 rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
+        <QrCode size={22} className="shrink-0 text-brand" />
+        <span className="flex-1">
+          <span className="block font-semibold">QR plakat</span>
+          <span className="block text-sm text-slate-500">Kassaga osiladi: mijoz skanerlab Telegram botga ulanadi</span>
+        </span>
+      </Link>
 
       <Card className="mb-3">
         <h2 className="mb-1 font-semibold">Holat</h2>

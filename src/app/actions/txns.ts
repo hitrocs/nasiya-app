@@ -16,7 +16,7 @@ const schema = z
     type: z.enum(["debt", "pay"]),
     amount: z.number().int().positive().max(1_000_000_000_000),
     note: z.string().trim().max(200).optional(),
-    notify: z.boolean().optional(), // e'tiborga olinmaydi: xabarnoma doim yuboriladi
+    sms: z.boolean().optional(), // SMS yuborilsinmi (standart: ha). Telegram doim yuboriladi
     overpay: z.enum(["surplus", "cap"]).optional(),
     limitOk: z.boolean().optional(), // limitdan oshishini sotuvchi tasdiqladi
     customerId: z.string().min(1).max(64).optional(),
@@ -122,15 +122,18 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   let outcome: NotifyOutcome | undefined;
   try {
     const fresh = await getCustomer(customer.id);
-    outcome = await notifyCustomer({
-      customer: { id: customer.id, name: customer.name, phone: customer.phone, tg_chat_id: fresh?.tg_chat_id ?? customer.tg_chat_id },
-      txnId: v.txnId,
-      type: v.type,
-      amount,
-      note: v.note,
-      date,
-      balanceAfter: fresh?.balance ?? customer.balance + (v.type === "debt" ? -amount : amount),
-    });
+    outcome = await notifyCustomer(
+      {
+        customer: { id: customer.id, name: customer.name, phone: customer.phone, tg_chat_id: fresh?.tg_chat_id ?? customer.tg_chat_id },
+        txnId: v.txnId,
+        type: v.type,
+        amount,
+        note: v.note,
+        date,
+        balanceAfter: fresh?.balance ?? customer.balance + (v.type === "debt" ? -amount : amount),
+      },
+      { sms: v.sms !== false },
+    );
   } catch (e) {
     outcome = { channel: "none", status: "failed", detail: e instanceof Error ? e.message : "xatolik" };
   }

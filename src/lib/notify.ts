@@ -43,8 +43,10 @@ async function logNotification(row: {
   }
 }
 
-// Telegram ulangan bo'lsa Telegram (bepul), bo'lmasa SMS. Telegram ishlamasa SMSga o'tadi.
-export async function notifyCustomer(i: NotifyInput): Promise<NotifyOutcome> {
+// Telegram ulangan bo'lsa doim Telegram (bepul). SMS faqat sotuvchi tanlagan bo'lsa (sms: true):
+// Telegram ulanmagan mijozga, yoki Telegram ishlamay qolsa zaxira sifatida.
+export async function notifyCustomer(i: NotifyInput, opts: { sms?: boolean } = {}): Promise<NotifyOutcome> {
+  const smsAllowed = opts.sms !== false;
   const phone = toE164(i.customer.phone);
 
   if (i.customer.tg_chat_id) {
@@ -64,8 +66,10 @@ export async function notifyCustomer(i: NotifyInput): Promise<NotifyOutcome> {
       // Foydalanuvchi botni bloklagan: ulanishni uzamiz, keyingi safar SMS ketadi
       await db().from("customers").update({ tg_chat_id: null }).eq("id", i.customer.id);
     }
-    if (!phone) return { channel: "telegram", status: "failed", detail: r.error };
+    if (!phone || !smsAllowed) return { channel: "telegram", status: "failed", detail: r.error };
   }
+
+  if (!smsAllowed) return { channel: "sms", status: "off" };
 
   if (!phone) {
     return { channel: "none", status: "skipped", detail: "Mijozda to'g'ri telefon raqami yo'q" };

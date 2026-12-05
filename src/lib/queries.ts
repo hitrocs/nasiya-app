@@ -54,15 +54,15 @@ export async function getLedgerStats(from: Date, to: Date) {
   return { debtSum: num(r.debt_sum), debtCnt: num(r.debt_cnt), paySum: num(r.pay_sum), payCnt: num(r.pay_cnt) };
 }
 
-export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30) {
-  const { data, error } = await db()
+export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30, type?: "debt" | "pay") {
+  let q = db()
     .from("customer_txns")
     .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at,over_limit")
     .not("deleted", "is", true)
     .gte("date", from.toISOString())
-    .lt("date", to.toISOString())
-    .order("date", { ascending: false })
-    .limit(limit);
+    .lt("date", to.toISOString());
+  if (type) q = q.eq("type", type);
+  const { data, error } = await q.order("date", { ascending: false }).limit(limit);
   if (error) throw dbError(error);
   const txns = (data ?? []).map(mapTxn) as CustomerTxn[];
   const ids = [...new Set(txns.map((t) => t.customer_id))];

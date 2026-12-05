@@ -5,8 +5,8 @@ import { getAdminOverview, getDebtOverview, getLedgerStats, getRecentCustomerTxn
 import { OVERDUE_DAYS } from "@/lib/debt";
 import { RangeFilter } from "@/components/range-filter";
 import { HomeActions } from "@/components/home-actions";
-import { Card, Empty } from "@/components/ui";
-import { Clock, PhoneOff, QrCode, Users } from "lucide-react";
+import { Empty } from "@/components/ui";
+import { Clock, Users } from "lucide-react";
 import Link from "next/link";
 
 type SP = { r?: string; from?: string; to?: string };
@@ -47,20 +47,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3">
-        <Card>
+        <Link href="/amallar?t=debt" className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
           <div className="flex items-center justify-between text-sm">
             <span className="font-medium text-debt-600">Bugungi nasiya</span>
             <span className="text-xs text-slate-400">{todayStats.debtCnt} ta</span>
           </div>
           <div className="tabular mt-1 text-xl font-bold">{fmt(todayStats.debtSum)}</div>
-        </Card>
-        <Card>
+          <div className="mt-0.5 text-[11px] text-slate-400">Ro'yxat →</div>
+        </Link>
+        <Link href="/amallar?t=pay" className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
           <div className="flex items-center justify-between text-sm">
             <span className="font-medium text-brand-600">Bugungi to'lov</span>
             <span className="text-xs text-slate-400">{todayStats.payCnt} ta</span>
           </div>
           <div className="tabular mt-1 text-xl font-bold">{fmt(todayStats.paySum)}</div>
-        </Card>
+          <div className="mt-0.5 text-[11px] text-slate-400">Ro'yxat →</div>
+        </Link>
       </div>
 
       {ov && <ControlCards ov={ov} />}
@@ -128,43 +130,18 @@ function RecentList({ recent }: { recent: Recent }) {
 
 type Overview = Awaited<ReturnType<typeof getAdminOverview>>;
 
-// Admin: raqam yig'ish va muddati o'tgan qarz
+// Muddati o'tgan qarz kartasi
 function ControlCards({ ov }: { ov: Overview }) {
-  const pct = ov.customers ? Math.round((ov.withPhone / ov.customers) * 100) : 0;
   return (
-    <div className="mb-5 grid gap-3 sm:grid-cols-2">
-      <Link href="/customers?f=overdue" className="rounded-2xl border border-debt-200 bg-white p-4 shadow-sm active:bg-slate-50">
-        <div className="mb-1 flex items-center justify-between text-sm">
-          <span className="flex items-center gap-1.5 font-semibold text-debt-700">
-            <Clock size={16} /> {OVERDUE_DAYS}+ kun to'lamagan
-          </span>
-          <span className="text-xs text-slate-400">{ov.overdueCnt} ta</span>
-        </div>
-        <div className="tabular text-xl font-extrabold text-debt-600">{fmt(ov.overdueSum)} so'm</div>
-        <div className="mt-1 text-xs text-slate-500">Ro'yxatni ochish →</div>
-      </Link>
-      <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
-        <div className="mb-1 flex items-center justify-between text-sm">
-          <span className="flex items-center gap-1.5 font-semibold text-brand">
-            <PhoneOff size={16} /> Raqam yig'ish
-          </span>
-          <span className="tabular text-xs text-slate-400">
-            {ov.withPhone}/{ov.customers}
-          </span>
-        </div>
-        <div className="mb-2 h-2.5 overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(pct, 2)}%` }} />
-        </div>
-        <div className="flex items-center justify-between text-xs">
-          <Link href="/customers?f=nophone" className="font-semibold text-brand">
-            Raqami yo'q qarzdorlar: {ov.debtorsNoPhone} →
-          </Link>
-          <Link href="/qr" className="flex items-center gap-1 text-slate-500">
-            <QrCode size={14} /> QR plakat
-          </Link>
-        </div>
-        <div className="mt-1 text-[11px] text-slate-400">Telegram botga ulangan: {ov.tgLinked} ta</div>
+    <Link href="/customers?f=overdue" className="mb-5 block rounded-2xl border border-debt-200 bg-white p-4 shadow-sm active:bg-slate-50">
+      <div className="mb-1 flex items-center justify-between text-sm">
+        <span className="flex items-center gap-1.5 font-semibold text-debt-700">
+          <Clock size={16} /> {OVERDUE_DAYS}+ kun to'lamagan
+        </span>
+        <span className="text-xs text-slate-400">{ov.overdueCnt} ta</span>
       </div>
-    </div>
+      <div className="tabular text-xl font-extrabold text-debt-600">{fmt(ov.overdueSum)} so'm</div>
+      <div className="mt-1 text-xs text-slate-500">Ro'yxatni ochish →</div>
+    </Link>
   );
 }
