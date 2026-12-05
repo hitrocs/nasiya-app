@@ -67,6 +67,8 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
         )}
       </div>
 
+      <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} />
+
       {/* Kunlik hisobot */}
       <section className="mb-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -104,7 +106,6 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} />
 
       {clicks.length > 0 && (
         <>
