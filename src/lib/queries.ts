@@ -364,8 +364,3 @@ export async function getClosing(day: string): Promise<Closing | null> {
 }
 
 // Ertalabki naqd uchun: oldingi yopilgan kunning kechki naqdi
-export async function getPrevClosing(day: string): Promise<Closing | null> {
-  const { data, error } = await db().from("daily_closings").select(CLOSING_COLS).lt("day", day).order("day", { ascending: false }).limit(1).maybeSingle();
-  if (error) throw dbError(error);
-  return data ? mapClosing(data) : null;
-}

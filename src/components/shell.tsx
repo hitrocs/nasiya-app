@@ -12,6 +12,8 @@ const NAV = [
   { href: "/customers", label: "Mijozlar", icon: Users },
   { href: "/kassa", label: "Kassa", icon: Wallet },
 ];
+// Telefonda pastki menyu: Bosh sahifa o'rtada
+const NAV_MOBILE = [NAV[1], NAV[0], NAV[2]];
 
 function active(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
@@ -97,7 +99,7 @@ export function Shell({ shop, me, children }: { shop: string; me: Me; children: 
         {/* Telefon: pastki tab */}
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           <div className="mx-auto flex max-w-md">
-            {NAV.map(({ href, label, icon: Icon }) => {
+            {NAV_MOBILE.map(({ href, label, icon: Icon }) => {
               const on = active(path, href);
               return (
                 <Link

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { BarChart3, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { fmt } from "@/lib/format";
-import { getCashEntries, getClosing, getDailyFlows, getPrevClosing } from "@/lib/queries";
-import { addDays, computeDay, dayLabel, emptyDay, groupFlows, isYmd, weekday, ymd } from "@/lib/kassa";
+import { getCashEntries, getClosing, getDailyFlows } from "@/lib/queries";
+import { SALE_CATEGORY, addDays, computeDay, dayLabel, emptyDay, groupFlows, isYmd, weekday, ymd } from "@/lib/kassa";
 import { CashList, KassaActions } from "@/components/cash-client";
 import { SalesBreakdown } from "@/components/sales-breakdown";
 import { ZebraStripes } from "@/components/brand";
@@ -17,16 +17,12 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
   const from = new Date(`${day}T00:00:00+05:00`);
   const to = new Date(from.getTime() + 86_400_000);
 
-  const [rows, closing, prev, entries] = await Promise.all([
-    getDailyFlows(day, day),
-    getClosing(day),
-    getPrevClosing(day),
-    getCashEntries(from, to, 300),
-  ]);
+  const [rows, closing, entries] = await Promise.all([getDailyFlows(day, day), getClosing(day), getCashEntries(from, to, 300)]);
   const flows = groupFlows(rows).get(day) ?? emptyDay(day);
   const r = computeDay(flows, closing);
   const outs = entries.filter((e) => e.type === "out");
-  const ins = entries.filter((e) => e.type === "in");
+  const clicks = entries.filter((e) => e.type === "in" && e.category === SALE_CATEGORY);
+  const ins = entries.filter((e) => e.type === "in" && e.category !== SALE_CATEGORY);
 
   return (
     <div>
@@ -66,7 +62,7 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
       {/* Savdo */}
       <div className="mb-3 overflow-hidden rounded-[1.5rem] bg-brand text-white shadow-lg shadow-brand/20">
         <div className="p-5">
-          <div className="text-sm font-medium text-brand-100">Kunlik savdo (aylanma)</div>
+          <div className="text-sm font-medium text-brand-100">Kunlik savdo</div>
           {r.closed ? (
             <div className="tabular mt-1 text-4xl font-extrabold tracking-tight">
               {fmt(r.total ?? 0)} <span className="text-lg font-medium text-brand-100">so'm</span>
@@ -76,8 +72,8 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
           )}
           <div className="mt-1 text-xs text-brand-100">
             {r.closed
-              ? `Yopdi: ${closing?.updated_by ?? closing?.closed_by ?? "—"}`
-              : "Kun oxirida kassadagi pulni sanab, terminal hisobotlarini kiriting"}
+              ? `Naqd + Uzcard + Humo + Click · yopdi: ${closing?.updated_by ?? closing?.closed_by ?? "—"}`
+              : `Hozircha Click: ${fmt(r.click)} so'm. Kun oxirida kassadagi naqdni sanab, terminal jamilarini kiriting`}
           </div>
         </div>
         <ZebraStripes className="h-2.5" />
@@ -86,6 +82,9 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
       {r.closed && r.sales && (
         <div className="mb-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
           <SalesBreakdown sales={r.sales} />
+          {r.repaid > 0 && (
+            <p className="mt-3 text-xs text-slate-500">Shu summa ichida nasiya to'lovlari ham bor: {fmt(r.repaid)} so'm.</p>
+          )}
           {r.warnings.map((w) => (
             <p key={w} className="mt-3 rounded-lg bg-debt-50 px-3 py-2 text-xs font-medium text-debt-700">
               {w}
@@ -96,22 +95,34 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
 
       <div className="mb-4 grid grid-cols-3 gap-2 text-sm">
         <Tile label="Nasiyaga berildi" value={r.nasiya} tone="debt" />
-        <Tile label="Nasiyadan qaytdi" value={r.repaid} tone="brand" />
+        <Tile label="Nasiya to'landi" value={r.repaid} tone="brand" />
         <Tile label="Chiqim" value={r.expense} tone="debt" sign="−" />
       </div>
 
       {r.closed && closing && (
         <div className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-4 text-sm shadow-sm">
-          <div className="mb-2 font-semibold text-slate-700">Kassa (naqd)</div>
-          <Line label="Ertalab" value={closing.opening_cash} />
-          <Line label="Kechqurun (sanaldi)" value={closing.closing_cash} />
-          <Line label="Naqd chiqimlar" value={flows.out.naqd} />
-          <Line label="Pul tushumi (jami)" value={r.cashIn ?? 0} strong />
+          <div className="mb-2 font-semibold text-slate-700">Naqd hisobi</div>
+          <Line label="Kun oxirida kassada (sanaldi)" value={closing.closing_cash} />
+          {flows.out.naqd > 0 && <Line label="+ Kun davomida naqd chiqim" value={flows.out.naqd} />}
+          {flows.inc.naqd > 0 && <Line label="− Boshqa kirim (naqd)" value={flows.inc.naqd} />}
+          <Line label="Naqd savdo" value={r.sales?.naqd ?? 0} strong />
           {closing.note && <p className="mt-2 text-xs text-slate-500">Izoh: {closing.note}</p>}
         </div>
       )}
 
-      <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} prevClosingCash={prev?.closing_cash ?? null} />
+      <KassaActions day={day} isToday={isToday} flows={flows} closing={closing} />
+
+      {clicks.length > 0 && (
+        <>
+          <h2 className="mb-2 flex items-center justify-between font-semibold text-slate-700">
+            <span>Click to'lovlar</span>
+            <span className="tabular text-sm text-brand-600">+{fmt(flows.sale.click)}</span>
+          </h2>
+          <div className="mb-5">
+            <CashList entries={clicks} />
+          </div>
+        </>
+      )}
 
       <h2 className="mb-2 flex items-center justify-between font-semibold text-slate-700">
         <span>Chiqimlar</span>
@@ -136,8 +147,8 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
       <p className="flex gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-xs text-slate-500">
         <Info size={16} className="mt-px shrink-0" />
         <span>
-          Nasiya <b>berilgan kuni</b> savdoga kiradi. Keyin to'langanda u yangi savdo emas, «nasiyadan qaytdi» sifatida pul tushumiga qo'shiladi:
-          shunda bitta savdo ikki marta hisoblanmaydi.
+          Savdo = kassaga tushgan pul: <b>Naqd + Uzcard + Humo + Click</b>. Nasiya to'lovlari shu pul ichida. Nasiyaga berilgan tovar savdoga
+          qo'shilmaydi, alohida ko'rsatiladi. Har kun 0 dan hisoblanadi.
         </span>
       </p>
     </div>

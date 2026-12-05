@@ -62,6 +62,7 @@ export async function collectDailyReport(now = new Date()): Promise<DailyReportD
     overLimit: txns.filter((t) => t.type === "debt" && t.over_limit).map((t) => ({ name: t.customerName, amount: t.amount })),
     sales: k.closed && k.sales ? { total: k.total ?? 0, ...k.sales, closedBy: closing?.updated_by ?? closing?.closed_by ?? null } : null,
     expense: k.expense,
+    otherIn: k.otherIn,
     risky: txns
       .filter((t) => t.type === "debt" && t.cust_status && RISKY.includes(t.cust_status))
       .map((t) => ({ name: t.customerName, amount: t.amount, status: STATUS[t.cust_status as StatusKey].label })),

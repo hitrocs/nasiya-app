@@ -1,14 +1,14 @@
 // Kassa hisob-kitobi: sof funksiyalar (brauzerda ham, serverda ham, testda ham).
 //
-// Asosiy qoida:
-//   SAVDO (aylanma) = naqd savdo + Humo + Uzcard + Click + shu kuni BERILGAN nasiya.
-//   Nasiya to'lovi savdo emas: tovar nasiya berilgan kuni sotilgan. To'langanda bu "qarz qaytishi" (pul tushumi).
-//   Aks holda bitta savdo ikki marta hisoblanadi.
+// Asosiy qoida (do'kon egasi tanlovi):
+//   SAVDO = kassaga tushgan pul = Naqd + Uzcard + Humo + Click.
+//   Nasiya to'lovlari shu pul ichida (naqd kassaga, karta terminalga tushadi), alohida ayirilmaydi.
+//   Nasiyaga berilgan tovar savdoga qo'shilmaydi, "Nasiyaga berildi" bo'lib alohida ko'rinadi.
 //
-// Naqd savdo kassadagi pulni sanab topiladi (do'konda kassa apparati yo'q):
-//   naqd savdo = kechki naqd - ertalabki naqd + naqd chiqimlar - naqd boshqa kirim - naqd qaytgan nasiya
-// Karta/Click: terminal hisoboti ichida nasiya to'lovlari ham bor, ular ayiriladi:
-//   Humo savdo = Humo terminal jami - Humo orqali qaytgan nasiya - Humo orqali boshqa kirim
+// Har kun 0 dan boshlanadi (kechagi qoldiq olinmaydi):
+//   Naqd  = kun oxirida kassada sanalgan naqd + kun davomidagi naqd chiqimlar - naqd boshqa kirim
+//   Humo, Uzcard = terminal hisobotidagi jami (kun yopishda kiritiladi)
+//   Click = kun davomida tizimga darhol kiritilgan Click to'lovlar + Click orqali to'langan nasiya
 
 export const METHODS = ["naqd", "humo", "uzcard", "click"] as const;
 export type Method = (typeof METHODS)[number];
@@ -60,12 +60,17 @@ export interface DayFlows {
   outByCategory: Record<string, number>;
   inc: Record<Method, number>; // savdodan boshqa kirim
   incCnt: number;
+  sale: Record<Method, number>; // kun davomida kiritilgan savdo (Click to'lovlar)
+  saleCnt: number;
 }
+
+// Kun davomida kiritiladigan savdo (Click to'lov) yozuvi: cash_entries.type='in', category='savdo'
+export const SALE_CATEGORY = "savdo";
 
 const asMethod = (m: string | null): Method => ((METHODS as readonly string[]).includes(m ?? "") ? (m as Method) : "naqd");
 
 export function emptyDay(day: string): DayFlows {
-  return { day, debt: 0, debtCnt: 0, pay: zero(), payCnt: 0, out: zero(), outCnt: 0, outByCategory: {}, inc: zero(), incCnt: 0 };
+  return { day, debt: 0, debtCnt: 0, pay: zero(), payCnt: 0, out: zero(), outCnt: 0, outByCategory: {}, inc: zero(), incCnt: 0, sale: zero(), saleCnt: 0 };
 }
 
 export function groupFlows(rows: FlowRow[]): Map<string, DayFlows> {
@@ -84,6 +89,9 @@ export function groupFlows(rows: FlowRow[]): Map<string, DayFlows> {
       d.outCnt += r.cnt;
       const cat = r.category ?? "";
       d.outByCategory[cat] = (d.outByCategory[cat] ?? 0) + r.total;
+    } else if (r.kind === "in" && r.category === SALE_CATEGORY) {
+      d.sale[meth] += r.total;
+      d.saleCnt += r.cnt;
     } else if (r.kind === "in") {
       d.inc[meth] += r.total;
       d.incCnt += r.cnt;
@@ -95,47 +103,48 @@ export function groupFlows(rows: FlowRow[]): Map<string, DayFlows> {
 
 const sum = (r: Record<Method, number>) => r.naqd + r.humo + r.uzcard + r.click;
 
+export interface Sales {
+  naqd: number;
+  uzcard: number;
+  humo: number;
+  click: number;
+}
+
 export interface DayResult {
   day: string;
   closed: boolean;
-  sales: { naqd: number; humo: number; uzcard: number; click: number; nasiya: number } | null; // yopilmagan kunda null
-  total: number | null; // savdo (aylanma)
-  nasiya: number; // berilgan nasiya (har doim ma'lum)
-  repaid: number; // qaytgan nasiya
+  sales: Sales | null; // yopilmagan kunda null
+  total: number | null; // savdo = naqd + uzcard + humo + click
+  click: number; // Click jami (kun davomida ham ma'lum)
+  nasiya: number; // nasiyaga berildi (savdoga qo'shilmaydi)
+  repaid: number; // nasiyadan qaytdi (savdo ichida)
   otherIn: number;
   expense: number;
-  cashIn: number | null; // pul tushumi: savdo (nasiyasiz) + qaytgan nasiya + boshqa kirim
   warnings: string[];
 }
 
+// Click: kun davomida kiritilgan Click to'lovlar + Click orqali to'langan nasiya
+export const clickTotal = (f: DayFlows) => f.sale.click + f.pay.click;
+// Naqd savdo: kechki sanoq + naqd chiqimlar - naqd boshqa kirim (kun 0 dan boshlanadi)
+export const cashSales = (f: DayFlows, closingCash: number) => closingCash + f.out.naqd - f.inc.naqd;
+
 export function computeDay(f: DayFlows, c: Closing | null | undefined): DayResult {
+  const click = clickTotal(f);
   const base = {
     day: f.day,
+    click,
     nasiya: f.debt,
     repaid: sum(f.pay),
     otherIn: sum(f.inc),
     expense: sum(f.out),
   };
-  if (!c) return { ...base, closed: false, sales: null, total: null, cashIn: null, warnings: [] };
+  if (!c) return { ...base, closed: false, sales: null, total: null, warnings: [] };
 
   const warnings: string[] = [];
-  const naqd = c.closing_cash - c.opening_cash + f.out.naqd - f.inc.naqd - f.pay.naqd;
-  const card = (m: "humo" | "uzcard" | "click") => c[m] - f.pay[m] - f.inc[m];
-  const humo = card("humo");
-  const uzcard = card("uzcard");
-  const click = card("click");
-  if (naqd < 0) warnings.push("Naqd savdo manfiy chiqdi: kassa sanog'i yoki chiqimlarni tekshiring");
-  for (const [m, v] of [
-    ["Humo", humo],
-    ["Uzcard", uzcard],
-    ["Click", click],
-  ] as const) {
-    if (v < 0) warnings.push(`${m} savdo manfiy chiqdi: ${m} orqali qaytgan nasiya terminal jamidan katta`);
-  }
-  const sales = { naqd, humo, uzcard, click, nasiya: f.debt };
-  const total = naqd + humo + uzcard + click + f.debt;
-  const cashIn = c.closing_cash - c.opening_cash + f.out.naqd + c.humo + c.uzcard + c.click;
-  return { ...base, closed: true, sales, total, cashIn, warnings };
+  const naqd = cashSales(f, c.closing_cash);
+  if (naqd < 0) warnings.push("Naqd savdo manfiy chiqdi: kassa sanog'i yoki boshqa kirimlarni tekshiring");
+  const sales: Sales = { naqd, uzcard: c.uzcard, humo: c.humo, click };
+  return { ...base, closed: true, sales, total: naqd + c.uzcard + c.humo + click, warnings };
 }
 
 // ---- Sana yordamchilari (Toshkent, UTC+5, yozgi vaqt yo'q) ----
@@ -165,6 +174,5 @@ export const SALES_SERIES = [
   ["uzcard", "Uzcard", "#257de0"],
   ["humo", "Humo", "#f2a600"],
   ["click", "Click", "#6a4ce2"],
-  ["nasiya", "Nasiya", "#e0453f"],
 ] as const;
 export type SalesKey = (typeof SALES_SERIES)[number][0];

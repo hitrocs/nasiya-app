@@ -1,82 +1,98 @@
-import Link from "next/link";
-import { CalendarDays } from "lucide-react";
-import type { DateRange } from "@/lib/format";
+"use client";
 
-const CHIPS = [
+import { useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { CalendarDays, Loader2 } from "lucide-react";
+import { Button, Field, Modal, inputCls } from "@/components/ui";
+import type { RangeKey } from "@/lib/format";
+
+const CHIPS: [RangeKey, string][] = [
   ["today", "Bugun"],
-  ["week", "Hafta"],
-  ["month", "Oy"],
+  ["yesterday", "Kecha"],
+  ["week", "7 kun"],
+  ["month", "Shu oy"],
   ["all", "Hammasi"],
-] as const;
+];
+
+// Toshkent bo'yicha bugungi sana (YYYY-MM-DD)
+const todayYmd = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 
 export function RangeFilter({
-  basePath,
-  range,
+  rangeKey,
+  label,
   from,
   to,
   keep = {},
 }: {
-  basePath: string;
-  range: DateRange;
+  rangeKey: RangeKey;
+  label: string;
   from?: string;
   to?: string;
   keep?: Record<string, string>; // davr almashganda saqlanadigan boshqa parametrlar
 }) {
-  const href = (r?: string) => {
+  const router = useRouter();
+  const path = usePathname();
+  const [pending, start] = useTransition();
+  const [target, setTarget] = useState<RangeKey | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [f, setF] = useState(from ?? "");
+  const [t, setT] = useState(to ?? "");
+  const active = pending && target ? target : rangeKey;
+
+  function go(key: RangeKey, extra: Record<string, string> = {}) {
     const q = new URLSearchParams(keep);
-    if (r) q.set("r", r);
+    if (key !== "today") q.set("r", key);
+    for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v);
     const s = q.toString();
-    return s ? `${basePath}?${s}` : basePath;
-  };
+    setTarget(key);
+    start(() => router.push(s ? `${path}?${s}` : path, { scroll: false }));
+  }
+
   const chip = (on: boolean) =>
-    `whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
-      on ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+    `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
+      on ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25" : "border border-slate-200 bg-white text-slate-600 active:bg-slate-50"
     }`;
+
   return (
-    <div className="mb-4">
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {CHIPS.map(([k, label]) => (
-          <Link key={k} href={href(k === "today" ? undefined : k)} className={chip(range.key === k)} scroll={false}>
-            {label}
-          </Link>
+    <div className="mb-3">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        {CHIPS.map(([k, l]) => (
+          <button key={k} type="button" onClick={() => go(k)} className={chip(active === k)} aria-pressed={active === k}>
+            {pending && target === k && <Loader2 size={14} className="animate-spin" />}
+            {l}
+          </button>
         ))}
-        <details className="relative">
-          <summary className={`${chip(range.key === "custom")} flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden`}>
-            <CalendarDays size={15} />
-            {range.key === "custom" ? range.label : "Sana tanlash"}
-          </summary>
-          <form
-            action={basePath}
-            method="get"
-            className="absolute left-0 top-full z-20 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-          >
-            <input type="hidden" name="r" value="custom" />
-            {Object.entries(keep).map(([k, v]) => (
-              <input key={k} type="hidden" name={k} value={v} />
-            ))}
-            <label className="mb-3 block text-sm text-slate-600">
-              Dan
-              <input
-                type="date"
-                name="from"
-                required
-                defaultValue={from}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand-500"
-              />
-            </label>
-            <label className="mb-3 block text-sm text-slate-600">
-              Gacha (ixtiyoriy)
-              <input
-                type="date"
-                name="to"
-                defaultValue={to}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand-500"
-              />
-            </label>
-            <button className="min-h-11 w-full rounded-xl bg-brand-600 font-semibold text-white">Ko'rsatish</button>
-          </form>
-        </details>
+        <button type="button" onClick={() => setPicker(true)} className={chip(active === "custom")}>
+          {pending && target === "custom" ? <Loader2 size={14} className="animate-spin" /> : <CalendarDays size={15} />}
+          {rangeKey === "custom" ? label : "Sana tanlash"}
+        </button>
       </div>
+
+      {picker && (
+        <Modal title="Sana tanlash" onClose={() => setPicker(false)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!f) return;
+              setPicker(false);
+              go("custom", { from: f, to: t });
+            }}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Dan">
+                <input type="date" required max={todayYmd()} value={f} onChange={(e) => setF(e.target.value)} className={inputCls + " min-w-0 appearance-none"} />
+              </Field>
+              <Field label="Gacha (ixtiyoriy)">
+                <input type="date" max={todayYmd()} min={f || undefined} value={t} onChange={(e) => setT(e.target.value)} className={inputCls + " min-w-0 appearance-none"} />
+              </Field>
+            </div>
+            <p className="mb-4 text-xs text-slate-500">Faqat bitta kun kerak bo'lsa, «Gacha»ni bo'sh qoldiring.</p>
+            <Button type="submit" className="w-full">
+              Ko'rsatish
+            </Button>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -14,17 +14,16 @@ type SP = { r?: string; from?: string; to?: string };
 export default async function HomePage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser(); // admin ham, xodim ham bir xil ko'radi
   const sp = await searchParams;
-  const today = resolveRange("today");
-
   const range = resolveRange(sp.r, sp.from, sp.to);
-  const [overview, todayStats, rangeStats, recent, ov] = await Promise.all([
+  const [overview, rs, recent, ov] = await Promise.all([
     getDebtOverview(),
-    getLedgerStats(today.from, today.to),
-    range.key === "today" ? null : getLedgerStats(range.from, range.to),
+    getLedgerStats(range.from, range.to),
     getRecentCustomerTxns(range.from, range.to, 30),
     getAdminOverview().catch(() => null),
   ]);
-  const rs = rangeStats ?? todayStats;
+  // Kartalardan ochiladigan ro'yxat ham shu davr bilan ochiladi
+  const keep = range.key === "today" ? "" : `&r=${range.key}${range.key === "custom" ? `&from=${sp.from ?? ""}${sp.to ? `&to=${sp.to}` : ""}` : ""}`;
+  const title = range.key === "today" ? "Bugungi" : range.label + ":";
 
   return (
     <div>
@@ -51,46 +50,30 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <ZebraStripes className="h-2.5" />
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3">
-        <Link href="/amallar?t=debt" className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-debt-600">Bugungi nasiya</span>
-            <span className="text-xs text-slate-400">{todayStats.debtCnt} ta</span>
-          </div>
-          <div className="tabular mt-1 text-xl font-bold">{fmt(todayStats.debtSum)}</div>
-        </Link>
-        <Link href="/amallar?t=pay" className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-brand-600">Bugungi to'lov</span>
-            <span className="text-xs text-slate-400">{todayStats.payCnt} ta</span>
-          </div>
-          <div className="tabular mt-1 text-xl font-bold">{fmt(todayStats.paySum)}</div>
-        </Link>
-      </div>
-
-
       <HomeActions />
 
-      <RangeFilter basePath="/" range={range} from={sp.from} to={sp.to} />
+      <RangeFilter rangeKey={range.key} label={range.label} from={sp.from} to={sp.to} />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 text-sm">
-        <div className="rounded-2xl bg-debt-50 px-4 py-3">
-          <div className="flex justify-between text-debt-700/80">
-            <span>Nasiya</span>
-            <span className="text-xs">{rs.debtCnt} ta</span>
+      <div className="mb-5 grid grid-cols-2 gap-3">
+        <Link href={`/amallar?t=debt${keep}`} className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="truncate font-medium text-debt-600">{title} nasiya</span>
+            <span className="shrink-0 text-xs text-slate-400">{rs.debtCnt} ta</span>
           </div>
-          <div className="tabular text-lg font-bold text-debt-600">−{fmt(rs.debtSum)}</div>
-        </div>
-        <div className="rounded-2xl bg-brand-50 px-4 py-3">
-          <div className="flex justify-between text-brand-700/80">
-            <span>To'lov</span>
-            <span className="text-xs">{rs.payCnt} ta</span>
+          <div className="tabular mt-1 text-xl font-bold">{fmt(rs.debtSum)}</div>
+        </Link>
+        <Link href={`/amallar?t=pay${keep}`} className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="truncate font-medium text-brand-600">{title} to'lov</span>
+            <span className="shrink-0 text-xs text-slate-400">{rs.payCnt} ta</span>
           </div>
-          <div className="tabular text-lg font-bold text-brand-600">+{fmt(rs.paySum)}</div>
-        </div>
+          <div className="tabular mt-1 text-xl font-bold">{fmt(rs.paySum)}</div>
+        </Link>
       </div>
 
-      <h2 className="mb-2 font-semibold text-slate-700">So'nggi amallar</h2>
+      <h2 className="mb-2 font-semibold text-slate-700">
+        So'nggi amallar {recent.length >= 30 && <span className="text-xs font-normal text-slate-400">(oxirgi 30 tasi)</span>}
+      </h2>
       <RecentList recent={recent} />
     </div>
   );

@@ -80,13 +80,13 @@ export default async function DynamicsPage({ searchParams }: { searchParams: Pro
       <div className="mb-4 grid grid-cols-2 gap-3">
         <Kpi label="Jami savdo" value={t.sales} delta={change(t.sales, p.sales)} note={`${t.closedDays}/${n} kun yopilgan`} />
         <Kpi label="O'rtacha kunlik savdo" value={t.avg} delta={change(t.avg, p.avg)} note={t.best ? `Eng yaxshi: ${short(t.best.day)} · ${fmt(t.best.total ?? 0)}` : "—"} />
-        <Kpi label="Nasiya berildi" value={t.nasiya} delta={change(t.nasiya, p.nasiya)} invert note={`Qaytdi: ${fmt(t.repaid)}`} />
+        <Kpi label="Nasiya berildi" value={t.nasiya} delta={change(t.nasiya, p.nasiya)} invert note={`To'landi: ${fmt(t.repaid)}`} />
         <Kpi label="Chiqim" value={t.expense} delta={change(t.expense, p.expense)} invert note={catRows[0] ? `Ko'pi: ${categoryLabel(catRows[0][0])}` : "—"} />
       </div>
 
       <section className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
         <h2 className="mb-1 font-semibold text-slate-800">Kunlik savdo</h2>
-        <p className="mb-3 text-xs text-slate-500">Faqat yopilgan kunlar. Ustunni bosing yoki ustiga olib boring.</p>
+        <p className="mb-3 text-xs text-slate-500">Naqd + Uzcard + Humo + Click, faqat yopilgan kunlar. Ustunni bosing yoki ustiga olib boring.</p>
         <BarChart
           labels={cur.days.map(short)}
           series={SALES_SERIES.map(([key, label, color]) => ({ key, label, color }))}
@@ -96,7 +96,7 @@ export default async function DynamicsPage({ searchParams }: { searchParams: Pro
       </section>
 
       <section className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-        <h2 className="mb-1 font-semibold text-slate-800">Nasiya: berildi va qaytdi</h2>
+        <h2 className="mb-1 font-semibold text-slate-800">Nasiya: berildi va to'landi</h2>
         <p className="mb-3 text-xs text-slate-500">
           {t.nasiya > t.repaid
             ? `Bu davrda qarz ${fmt(t.nasiya - t.repaid)} so'mga oshdi`
@@ -109,7 +109,7 @@ export default async function DynamicsPage({ searchParams }: { searchParams: Pro
           mode="group"
           series={[
             { key: "given", label: "Berildi", color: "#e0453f" },
-            { key: "repaid", label: "Qaytdi", color: "#257de0" },
+            { key: "repaid", label: "To'landi", color: "#257de0" },
           ]}
           values={debtValues}
           height={180}
@@ -148,9 +148,10 @@ export default async function DynamicsPage({ searchParams }: { searchParams: Pro
                 <th className="px-3 py-2 text-left font-medium">Kun</th>
                 <th className="px-3 py-2 font-medium">Savdo</th>
                 <th className="px-3 py-2 font-medium">Naqd</th>
-                <th className="px-3 py-2 font-medium">Karta+Click</th>
-                <th className="px-3 py-2 font-medium">Nasiya</th>
-                <th className="px-3 py-2 font-medium">Qaytdi</th>
+                <th className="px-3 py-2 font-medium">Karta</th>
+                <th className="px-3 py-2 font-medium">Click</th>
+                <th className="px-3 py-2 font-medium">Nasiyaga</th>
+                <th className="px-3 py-2 font-medium">To'landi</th>
                 <th className="px-3 py-2 font-medium">Chiqim</th>
               </tr>
             </thead>
@@ -164,7 +165,8 @@ export default async function DynamicsPage({ searchParams }: { searchParams: Pro
                   </td>
                   <td className="px-3 py-1.5 font-semibold">{r.closed ? fmt(r.total ?? 0) : <span className="text-slate-300">yopilmagan</span>}</td>
                   <td className="px-3 py-1.5">{r.sales ? fmt(r.sales.naqd) : "—"}</td>
-                  <td className="px-3 py-1.5">{r.sales ? fmt(r.sales.humo + r.sales.uzcard + r.sales.click) : "—"}</td>
+                  <td className="px-3 py-1.5">{r.sales ? fmt(r.sales.humo + r.sales.uzcard) : "—"}</td>
+                  <td className="px-3 py-1.5">{fmt(r.click)}</td>
                   <td className="px-3 py-1.5">{fmt(r.nasiya)}</td>
                   <td className="px-3 py-1.5">{fmt(r.repaid)}</td>
                   <td className="px-3 py-1.5">{fmt(r.expense)}</td>

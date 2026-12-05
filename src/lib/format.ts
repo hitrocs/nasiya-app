@@ -60,7 +60,7 @@ export function dayStart(d: Date, addDays = 0): Date {
   return new Date(Date.UTC(t.y, t.m, t.d + addDays) - TZ_OFFSET_MS);
 }
 
-export type RangeKey = "today" | "week" | "month" | "all" | "custom";
+export type RangeKey = "today" | "yesterday" | "week" | "month" | "all" | "custom";
 
 export interface DateRange {
   key: RangeKey;
@@ -80,24 +80,27 @@ function parseYmd(s: string): Date | null {
 
 export function resolveRange(key: string | undefined, fromStr?: string, toStr?: string, now = new Date()): DateRange {
   const today = dayStart(now);
-  if (key === "week") return { key: "week", from: dayStart(now, -6), to: dayStart(now, 1), label: "Hafta" };
+  if (key === "yesterday") return { key: "yesterday", from: dayStart(now, -1), to: today, label: "Kecha" };
+  if (key === "week") return { key: "week", from: dayStart(now, -6), to: dayStart(now, 1), label: "7 kun" };
   if (key === "month") {
     const t = tz(now);
     return {
       key: "month",
       from: new Date(Date.UTC(t.y, t.m, 1) - TZ_OFFSET_MS),
       to: new Date(Date.UTC(t.y, t.m + 1, 1) - TZ_OFFSET_MS),
-      label: "Oy",
+      label: "Shu oy",
     };
   }
   if (key === "all") return { key: "all", from: new Date(0), to: new Date("2100-01-01T00:00:00Z"), label: "Hammasi" };
   if (key === "custom") {
     const f = fromStr ? parseYmd(fromStr) : null;
     if (f) {
-      const t = toStr ? parseYmd(toStr) : null;
-      const end = new Date((t && t >= f ? t : f).getTime() + 86_400_000);
-      const label = t && t > f ? `${fmtDate(f)} – ${fmtDate(t)}` : fmtDate(f);
-      return { key: "custom", from: f, to: end, label };
+      let t = toStr ? parseYmd(toStr) : null;
+      let a = f;
+      if (t && t < a) [a, t] = [t, a]; // teskari kiritilsa almashtiriladi
+      const end = new Date((t ?? a).getTime() + 86_400_000);
+      const label = t && t > a ? `${fmtDate(a)} – ${fmtDate(t)}` : fmtDate(a);
+      return { key: "custom", from: a, to: end, label };
     }
   }
   return { key: "today", from: today, to: dayStart(now, 1), label: "Bugun" };

@@ -44,7 +44,7 @@ export default async function TxnListPage({ searchParams }: { searchParams: Prom
         </Link>
       </div>
 
-      <RangeFilter basePath="/amallar" range={range} from={sp.from} to={sp.to} keep={{ t: type }} />
+      <RangeFilter rangeKey={range.key} label={range.label} from={sp.from} to={sp.to} keep={{ t: type }} />
 
       <div className={`mb-4 rounded-2xl px-4 py-3 ${isDebt ? "bg-debt-50" : "bg-brand-50"}`}>
         <div className={`flex justify-between text-sm ${isDebt ? "text-debt-700/80" : "text-brand-700/80"}`}>

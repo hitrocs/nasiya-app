@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertUser } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
-import { addDays, isYmd, ymd } from "@/lib/kassa";
+import { addDays, clickTotal, emptyDay, groupFlows, isYmd, ymd } from "@/lib/kassa";
+import { getDailyFlows } from "@/lib/queries";
 import { sendDailyReport } from "@/lib/report";
 
 const schema = z.object({
@@ -13,7 +14,7 @@ const schema = z.object({
   amount: z.number().int().positive().max(1_000_000_000_000),
   note: z.string().trim().max(200).optional(),
   method: z.enum(["naqd", "humo", "uzcard", "click"]).default("naqd"),
-  category: z.enum(["tovar", "xojalik", "oylik", "ijara", "egasi", "boshqa"]).optional(),
+  category: z.enum(["tovar", "xojalik", "oylik", "ijara", "egasi", "boshqa", "savdo"]).optional(),
   day: z.string().optional(), // o'tgan kunga yozish (YYYY-MM-DD)
 });
 
@@ -29,7 +30,11 @@ export async function addCashEntry(input: z.input<typeof schema>): Promise<{ ok:
   const p = schema.safeParse(input);
   if (!p.success) return { ok: false, message: p.error.issues[0].message };
   const v = p.data;
-  if (v.type === "out" && !v.category) return { ok: false, message: "Chiqim turini tanlang" };
+  if (v.type === "out" && (!v.category || v.category === "savdo")) return { ok: false, message: "Chiqim turini tanlang" };
+  // Kirim ikki xil: Click to'lov (savdo, darhol kiritiladi) yoki boshqa kirim (faqat naqd, masalan qaytim uchun pul)
+  const isClickSale = v.type === "in" && v.category === "savdo";
+  const method = v.type === "out" ? v.method : isClickSale ? "click" : "naqd";
+  const category = v.type === "out" ? v.category : isClickSale ? "savdo" : null;
   const today = ymd();
   const day = v.day && isYmd(v.day) ? v.day : today;
   if (day > today) return { ok: false, message: "Kelajak sanaga yozib bo'lmaydi" };
@@ -49,8 +54,8 @@ export async function addCashEntry(input: z.input<typeof schema>): Promise<{ ok:
         deleted: false,
         created_by: user.login,
         created_at: now,
-        method: v.method,
-        category: v.type === "out" ? v.category : null,
+        method,
+        category,
       },
       { onConflict: "id", ignoreDuplicates: true },
     )
@@ -58,7 +63,7 @@ export async function addCashEntry(input: z.input<typeof schema>): Promise<{ ok:
   if (error) return { ok: false, message: dbError(error).message };
   revalidatePath("/", "layout");
   if (!data?.length) return { ok: true, message: "Bu amal allaqachon saqlangan" };
-  return { ok: true, message: v.type === "in" ? "Kirim qo'shildi" : "Chiqim qo'shildi" };
+  return { ok: true, message: isClickSale ? "Click to'lov qo'shildi" : v.type === "in" ? "Kirim qo'shildi" : "Chiqim qo'shildi" };
 }
 
 export async function deleteCashEntry(id: string): Promise<{ ok: boolean; message: string }> {
@@ -74,11 +79,9 @@ export async function deleteCashEntry(id: string): Promise<{ ok: boolean; messag
 const amountField = z.number().int().min(0).max(1_000_000_000_000);
 const closingSchema = z.object({
   day: z.string().refine(isYmd, "Sana noto'g'ri"),
-  opening_cash: amountField,
   closing_cash: amountField,
   humo: amountField,
   uzcard: amountField,
-  click: amountField,
   note: z.string().trim().max(300).optional(),
 });
 
@@ -92,13 +95,15 @@ export async function saveClosing(input: z.input<typeof closingSchema>): Promise
 
   const { data: existing } = await db().from("daily_closings").select("day,closed_by").eq("day", v.day).maybeSingle();
   const now = new Date().toISOString();
+  // Click tizimdagi yozuvlardan olinadi (yopish paytidagi holati saqlab qo'yiladi)
+  const flows = groupFlows(await getDailyFlows(v.day, v.day)).get(v.day) ?? emptyDay(v.day);
   const row: Record<string, unknown> = {
     day: v.day,
-    opening_cash: v.opening_cash,
+    opening_cash: 0, // har kun 0 dan boshlanadi
     closing_cash: v.closing_cash,
     humo: v.humo,
     uzcard: v.uzcard,
-    click: v.click,
+    click: clickTotal(flows),
     note: v.note || null,
     ...(existing ? { updated_by: user.login, updated_at: now } : { closed_by: user.login, closed_at: now }),
   };

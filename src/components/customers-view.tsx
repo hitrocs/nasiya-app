@@ -2,13 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, PhoneOff, Plus, Search, Send } from "lucide-react";
+import { PhoneOff, Plus, Search, Send } from "lucide-react";
 import { CustomerFormDialog } from "@/components/customer-form-dialog";
 import { Empty, inputCls } from "@/components/ui";
 import { isValidPhone, phoneDigits, signed } from "@/lib/format";
 import { OVERDUE_DAYS, debtAgeDays, effectiveLimit } from "@/lib/debt";
-import { customerStatus } from "@/lib/status";
-import { StatusBadge } from "@/components/status-badge";
+import { STATUS, customerStatus, type StatusKey } from "@/lib/status";
 import type { CustomerRow } from "@/lib/types";
 
 export type Sort = "all" | "debtors" | "overdue" | "trusted" | "black" | "most" | "least" | "nophone";
@@ -133,38 +132,16 @@ export function CustomersView({
 
       <div className="space-y-2">
         {list.slice(0, 300).map((c) => (
-          <Link
+          <CustomerRowCard
             key={c.id}
-            href={`/customers/${c.id}`}
-            className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white px-4 py-3 shadow-sm active:bg-slate-50"
-          >
-            <div className="min-w-0">
-              <div className="flex items-start gap-2">
-                <span className="break-words font-semibold">{c.name}</span>
-                {c.tg_chat_id && <Send size={13} className="shrink-0 text-sky-500" aria-label="Telegram ulangan" />}
-              </div>
-              <div className="truncate text-xs text-slate-400">
-                {isValidPhone(c.phone) ? c.phone : <span className="font-medium text-accent-700">Raqam yo'q</span>}
-                {c.note ? ` · ${c.note}` : ""}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5">
-              {(() => {
-                const st = statuses.get(c.id) ?? "oddiy";
-                return st !== "oddiy" ? <StatusBadge status={st} days={ages.get(c.id) ?? null} /> : null;
-              })()}
-              {(() => {
-                const lim = effectiveLimit(c.credit_limit, defaultLimit);
-                return lim != null && -c.balance > lim ? (
-                  <span className="rounded-full bg-debt-600 px-1.5 py-0.5 text-[10px] font-bold text-white">limit</span>
-                ) : null;
-              })()}
-              <span className={`tabular font-bold ${c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-300"}`}>
-                {c.balance === 0 ? "0" : signed(c.balance)}
-              </span>
-              <ChevronRight size={16} className="text-slate-300" />
-            </div>
-          </Link>
+            c={c}
+            status={statuses.get(c.id) ?? "oddiy"}
+            age={ages.get(c.id) ?? null}
+            overLimit={(() => {
+              const lim = effectiveLimit(c.credit_limit, defaultLimit);
+              return lim != null && -c.balance > lim;
+            })()}
+          />
         ))}
         {list.length === 0 && <Empty>Mijoz topilmadi</Empty>}
         {list.length > 300 && <p className="py-2 text-center text-xs text-slate-400">Birinchi 300 tasi ko'rsatildi. Qidiruvdan foydalaning.</p>}
@@ -175,3 +152,78 @@ export function CustomersView({
   );
 }
 
+
+// Bir xil balandlikdagi mijoz qatori: avatar | ism (2 qatorgacha) + holat | summa (o'ng tomonda tekis)
+const TONE: Record<StatusKey, { avatar: string; text: string }> = {
+  ishonchli: { avatar: "bg-brand-50 text-brand-700", text: "text-brand-700" },
+  oddiy: { avatar: "bg-slate-100 text-slate-600", text: "text-slate-500" },
+  kechiktiradi: { avatar: "bg-accent-50 text-accent-800", text: "text-accent-800" },
+  xavfli: { avatar: "bg-debt-50 text-debt-700", text: "text-debt-700" },
+  nasiya_yoq: { avatar: "bg-debt-600 text-white", text: "text-debt-700" },
+  mashennik: { avatar: "bg-slate-900 text-white", text: "text-slate-900" },
+};
+
+function initials(name: string) {
+  const w = name.trim().split(/\s+/).filter(Boolean);
+  return ((w[0]?.[0] ?? "?") + (w[1]?.[0] ?? "")).toUpperCase();
+}
+
+function CustomerRowCard({ c, status, age, overLimit }: { c: CustomerRow; status: StatusKey; age: number | null; overLimit: boolean }) {
+  const tone = TONE[status];
+  const hasPhone = isValidPhone(c.phone);
+  const showDays = (status === "kechiktiradi" || status === "xavfli") && age != null;
+  return (
+    <Link
+      href={`/customers/${c.id}`}
+      className="flex h-[80px] items-center gap-3 rounded-2xl border border-slate-200/70 bg-white px-3.5 shadow-sm transition active:bg-slate-50"
+    >
+      <div className={`relative grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold ${tone.avatar}`}>
+        {initials(c.name)}
+        {c.tg_chat_id && (
+          <span className="absolute -bottom-0.5 -right-0.5 grid size-[18px] place-items-center rounded-full bg-sky-500 text-white ring-2 ring-white" title="Telegram ulangan">
+            <Send size={9} strokeWidth={2.6} />
+          </span>
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="line-clamp-2 text-[15px] font-semibold leading-tight text-slate-900">{c.name}</div>
+        <div className="mt-1 flex items-center gap-1.5 truncate text-xs">
+          {status !== "oddiy" && (
+            <span className={`flex shrink-0 items-center gap-1 font-semibold ${tone.text}`}>
+              <span className="size-1.5 rounded-full bg-current" />
+              {STATUS[status].label}
+              {showDays && <span className="tabular font-normal opacity-80">{age} kun</span>}
+            </span>
+          )}
+          {status !== "oddiy" && <span className="text-slate-300">·</span>}
+          {hasPhone ? (
+            <span className="tabular truncate text-slate-400">{c.phone}</span>
+          ) : (
+            <span className="flex shrink-0 items-center gap-1 font-medium text-accent-700" title="Raqam yo'q">
+              <PhoneOff size={12} />
+              {status === "oddiy" && "Raqam yo'q"}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex w-[6.5rem] shrink-0 flex-col items-end justify-center">
+        <span
+          className={`tabular text-base font-extrabold leading-tight ${
+            c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-300"
+          }`}
+        >
+          {c.balance === 0 ? "0" : signed(c.balance)}
+        </span>
+        <span className="mt-0.5 text-[11px] leading-none">
+          {overLimit ? (
+            <span className="rounded-full bg-debt-600 px-1.5 py-0.5 font-bold text-white">limit oshgan</span>
+          ) : (
+            <span className="text-slate-400">{c.balance < 0 ? "qarz" : c.balance > 0 ? "haqdor" : "hisob toza"}</span>
+          )}
+        </span>
+      </div>
+    </Link>
+  );
+}

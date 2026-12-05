@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { CalendarCheck, Minus, Plus, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { CalendarCheck, Minus, Plus, Smartphone, Trash2 } from "lucide-react";
 import { addCashEntry, deleteCashEntry, saveClosing } from "@/app/actions/cash";
 import { AmountInput, Button, ConfirmDialog, Empty, Field, Modal, inputCls } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -12,6 +12,7 @@ import {
   EXPENSE_CATEGORIES,
   METHODS,
   METHOD_LABEL,
+  SALE_CATEGORY,
   categoryLabel,
   computeDay,
   dayLabel,
@@ -28,55 +29,41 @@ const chip = (on: boolean) =>
   }`;
 
 // ---------- Tugmalar ----------
-export function KassaActions({
-  day,
-  isToday,
-  flows,
-  closing,
-  prevClosingCash,
-}: {
-  day: string;
-  isToday: boolean;
-  flows: DayFlows;
-  closing: Closing | null;
-  prevClosingCash: number | null;
-}) {
-  const [open, setOpen] = useState<"in" | "out" | "close" | null>(null);
+type EntryKind = "click" | "in" | "out";
+
+export function KassaActions({ day, isToday, flows, closing }: { day: string; isToday: boolean; flows: DayFlows; closing: Closing | null }) {
+  const [open, setOpen] = useState<EntryKind | "close" | null>(null);
+  const btn = "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-sm font-semibold sm:flex-row sm:gap-2 sm:text-base";
   return (
     <>
-      <div className="mb-5 grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => setOpen("out")}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-debt-600 font-semibold text-white shadow-md shadow-debt-600/25 active:bg-debt-700"
-        >
+      <div className="mb-5 grid grid-cols-3 gap-2.5">
+        <button type="button" onClick={() => setOpen("click")} className={`${btn} bg-[#6a4ce2] text-white shadow-md shadow-[#6a4ce2]/25 active:brightness-95`}>
+          <Smartphone size={20} /> Click to'lov
+        </button>
+        <button type="button" onClick={() => setOpen("out")} className={`${btn} bg-debt-600 text-white shadow-md shadow-debt-600/25 active:bg-debt-700`}>
           <Minus size={20} /> Chiqim
         </button>
-        <button
-          type="button"
-          onClick={() => setOpen("in")}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-brand-600 bg-white font-semibold text-brand-700 active:bg-brand-50"
-        >
+        <button type="button" onClick={() => setOpen("in")} className={`${btn} border-2 border-brand-600 bg-white text-brand-700 active:bg-brand-50`}>
           <Plus size={20} /> Boshqa kirim
         </button>
         <button
           type="button"
           onClick={() => setOpen("close")}
-          className="col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 font-semibold text-white shadow-md shadow-brand-600/25 active:bg-brand-700"
+          className="col-span-3 flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 font-semibold text-white shadow-md shadow-brand-600/25 active:bg-brand-700"
         >
           <CalendarCheck size={20} /> {closing ? "Kun yakunini tahrirlash" : isToday ? "Kunni yopish" : `${dayLabel(day)} kunini yopish`}
         </button>
       </div>
-      {(open === "in" || open === "out") && <EntryDialog type={open} day={day} isToday={isToday} onClose={() => setOpen(null)} />}
-      {open === "close" && (
-        <ClosingDialog day={day} flows={flows} closing={closing} prevClosingCash={prevClosingCash} onClose={() => setOpen(null)} />
-      )}
+      {open && open !== "close" && <EntryDialog kind={open} day={day} isToday={isToday} onClose={() => setOpen(null)} />}
+      {open === "close" && <ClosingDialog day={day} flows={flows} closing={closing} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-// ---------- Chiqim / boshqa kirim ----------
-function EntryDialog({ type, day, isToday, onClose }: { type: "in" | "out"; day: string; isToday: boolean; onClose: () => void }) {
+// ---------- Click to'lov / chiqim / boshqa kirim ----------
+const ENTRY_TITLE: Record<EntryKind, string> = { click: "Click to'lov", out: "Chiqim", in: "Savdodan boshqa kirim (naqd)" };
+
+function EntryDialog({ kind, day, isToday, onClose }: { kind: EntryKind; day: string; isToday: boolean; onClose: () => void }) {
   const toast = useToast();
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -85,7 +72,7 @@ function EntryDialog({ type, day, isToday, onClose }: { type: "in" | "out"; day:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = useRef(newId());
-  const isOut = type === "out";
+  const isOut = kind === "out";
 
   async function submit() {
     setError("");
@@ -96,11 +83,11 @@ function EntryDialog({ type, day, isToday, onClose }: { type: "in" | "out"; day:
     try {
       const r = await addCashEntry({
         id: id.current,
-        type,
+        type: isOut ? "out" : "in",
         amount: amt,
         note: note.trim(),
-        method,
-        category: isOut ? (category as ExpenseCategory) : undefined,
+        method: isOut ? method : kind === "click" ? "click" : "naqd",
+        category: isOut ? (category as ExpenseCategory) : kind === "click" ? "savdo" : undefined,
         day: isToday ? undefined : day,
       });
       toast(r.message, r.ok ? "success" : "error");
@@ -112,7 +99,7 @@ function EntryDialog({ type, day, isToday, onClose }: { type: "in" | "out"; day:
   }
 
   return (
-    <Modal title={isOut ? "Chiqim" : "Savdodan boshqa kirim"} onClose={busy ? () => {} : onClose}>
+    <Modal title={ENTRY_TITLE[kind]} onClose={busy ? () => {} : onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -120,7 +107,7 @@ function EntryDialog({ type, day, isToday, onClose }: { type: "in" | "out"; day:
         }}
       >
         {!isToday && <p className="mb-3 rounded-xl bg-accent-50 px-3 py-2 text-sm text-accent-900">Sana: {dayLabel(day)}</p>}
-        {isOut ? (
+        {isOut && (
           <div className="mb-4">
             <span className="mb-1.5 block text-sm font-medium text-slate-600">Nima uchun?</span>
             <div className="grid grid-cols-2 gap-2">
@@ -131,24 +118,30 @@ function EntryDialog({ type, day, isToday, onClose }: { type: "in" | "out"; day:
               ))}
             </div>
           </div>
-        ) : (
+        )}
+        {kind === "click" && (
+          <p className="mb-3 text-xs text-slate-500">Mijoz Click orqali to'laganda darhol kiriting. Nasiya to'lovi bo'lsa, bu yerga emas, mijoz kartasidan «Click» usuli bilan kiriting.</p>
+        )}
+        {kind === "in" && (
           <p className="mb-3 text-xs text-slate-500">
-            Masalan: egasi kassaga pul qo'ydi, qaytim uchun mayda pul. Nasiya to'lovini bu yerga emas, mijoz kartasidan kiriting.
+            Kassaga savdodan tashqari tushgan naqd pul: masalan egasi qaytim uchun pul qo'ydi. Bu summa kechki sanoqdan ayiriladi.
           </p>
         )}
         <Field label="Summa">
           <AmountInput value={amount} onChange={setAmount} autoFocus={!isOut} />
         </Field>
-        <div className="mb-4">
-          <span className="mb-1.5 block text-sm font-medium text-slate-600">{isOut ? "Qayerdan to'landi?" : "Qanday keldi?"}</span>
-          <div className="grid grid-cols-4 gap-2">
-            {METHODS.map((m) => (
-              <button key={m} type="button" onClick={() => setMethod(m)} className={chip(method === m) + " px-1"}>
-                {METHOD_LABEL[m]}
-              </button>
-            ))}
+        {isOut && (
+          <div className="mb-4">
+            <span className="mb-1.5 block text-sm font-medium text-slate-600">Qayerdan to'landi?</span>
+            <div className="grid grid-cols-4 gap-2">
+              {METHODS.map((m) => (
+                <button key={m} type="button" onClick={() => setMethod(m)} className={chip(method === m) + " px-1"}>
+                  {METHOD_LABEL[m]}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
         <Field label="Izoh">
           <input
             className={inputCls}
@@ -168,47 +161,24 @@ function EntryDialog({ type, day, isToday, onClose }: { type: "in" | "out"; day:
 }
 
 // ---------- Kun yopish ----------
-function ClosingDialog({
-  day,
-  flows,
-  closing,
-  prevClosingCash,
-  onClose,
-}: {
-  day: string;
-  flows: DayFlows;
-  closing: Closing | null;
-  prevClosingCash: number | null;
-  onClose: () => void;
-}) {
+function ClosingDialog({ day, flows, closing, onClose }: { day: string; flows: DayFlows; closing: Closing | null; onClose: () => void }) {
   const toast = useToast();
   const str = (n: number | null | undefined) => (n ? String(n) : "");
-  const [opening, setOpening] = useState(str(closing?.opening_cash ?? prevClosingCash));
   const [cash, setCash] = useState(str(closing?.closing_cash));
   const [humo, setHumo] = useState(str(closing?.humo));
   const [uzcard, setUzcard] = useState(str(closing?.uzcard));
-  const [click, setClick] = useState(str(closing?.click));
   const [note, setNote] = useState(closing?.note ?? "");
   const [busy, setBusy] = useState(false);
 
   const n = (s: string) => parseAmount(s) || 0;
-  const draft: Closing = {
-    day,
-    opening_cash: n(opening),
-    closing_cash: n(cash),
-    humo: n(humo),
-    uzcard: n(uzcard),
-    click: n(click),
-    note: null,
-    closed_by: null,
-  };
-  const preview = useMemo(() => computeDay(flows, draft), [flows, draft.opening_cash, draft.closing_cash, draft.humo, draft.uzcard, draft.click]); // eslint-disable-line react-hooks/exhaustive-deps
+  const draft: Closing = { day, opening_cash: 0, closing_cash: n(cash), humo: n(humo), uzcard: n(uzcard), click: 0, note: null, closed_by: null };
+  const preview = computeDay(flows, draft);
 
   async function save() {
-    if (!cash) return toast("Kechki naqd summasini kiriting", "error");
+    if (!cash) return toast("Kassadagi naqd summasini kiriting", "error");
     setBusy(true);
     try {
-      const r = await saveClosing({ ...draft, note: note.trim() || undefined });
+      const r = await saveClosing({ day, closing_cash: draft.closing_cash, humo: draft.humo, uzcard: draft.uzcard, note: note.trim() || undefined });
       toast(r.message, r.ok ? "success" : "error");
       if (r.ok) onClose();
     } finally {
@@ -217,6 +187,12 @@ function ClosingDialog({
   }
 
   const s = preview.sales!;
+  const naqdHint = [
+    flows.out.naqd ? `+ ${fmt(flows.out.naqd)} naqd chiqim` : "",
+    flows.inc.naqd ? `− ${fmt(flows.inc.naqd)} boshqa kirim` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <Modal title={`Kunni yopish · ${dayLabel(day)}`} onClose={busy ? () => {} : onClose}>
       <form
@@ -225,38 +201,39 @@ function ClosingDialog({
           void save();
         }}
       >
+        <Field label="Kassadagi naqd pul (sanang)">
+          <AmountInput value={cash} onChange={setCash} autoFocus />
+        </Field>
         <div className="grid grid-cols-2 gap-x-3">
-          <Field label="Ertalab kassada (naqd)" hint={prevClosingCash != null && !closing ? "Kechagi yakundan olindi" : undefined}>
-            <AmountInput value={opening} onChange={setOpening} />
-          </Field>
-          <Field label="Hozir kassada (sanang)">
-            <AmountInput value={cash} onChange={setCash} autoFocus />
-          </Field>
           <Field label="Humo (terminal jami)">
             <AmountInput value={humo} onChange={setHumo} />
           </Field>
           <Field label="Uzcard (terminal jami)">
             <AmountInput value={uzcard} onChange={setUzcard} />
           </Field>
-          <Field label="Click (ilova jami)">
-            <AmountInput value={click} onChange={setClick} />
-          </Field>
-          <Field label="Izoh">
-            <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="ixtiyoriy" />
-          </Field>
         </div>
+        <div className="mb-4 flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+          <span>
+            <span className="font-medium text-slate-700">Click</span>
+            <span className="block text-[11px] text-slate-400">kun davomida kiritilganlar, avtomatik</span>
+          </span>
+          <span className="tabular font-bold">{fmt(preview.click)}</span>
+        </div>
+        <Field label="Izoh">
+          <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="ixtiyoriy" />
+        </Field>
 
         <div className="mb-4 rounded-2xl bg-slate-50 p-3 text-sm">
-          <div className="mb-1 font-semibold text-slate-700">Hisob</div>
-          <Row label="Naqd savdo" value={s.naqd} hint="kechki − ertalabki + naqd chiqim − boshqa kirim − naqd qaytgan nasiya" />
-          <Row label="Humo savdo" value={s.humo} hint={flows.pay.humo ? `terminaldan ${fmt(flows.pay.humo)} qaytgan nasiya ayirildi` : undefined} />
-          <Row label="Uzcard savdo" value={s.uzcard} hint={flows.pay.uzcard ? `${fmt(flows.pay.uzcard)} qaytgan nasiya ayirildi` : undefined} />
-          <Row label="Click savdo" value={s.click} hint={flows.pay.click ? `${fmt(flows.pay.click)} qaytgan nasiya ayirildi` : undefined} />
-          <Row label="Nasiyaga berildi" value={s.nasiya} hint="nasiya bo'limidan avtomatik" />
+          <div className="mb-1 font-semibold text-slate-700">Kunlik savdo</div>
+          <Row label="Naqd" value={s.naqd} hint={naqdHint ? `kassadagi ${fmt(draft.closing_cash)} ${naqdHint}` : undefined} />
+          <Row label="Uzcard" value={s.uzcard} />
+          <Row label="Humo" value={s.humo} />
+          <Row label="Click" value={s.click} />
           <div className="mt-2 flex justify-between border-t border-slate-200 pt-2 text-base font-extrabold">
             <span>Jami savdo</span>
             <span className="tabular">{fmt(preview.total ?? 0)} so'm</span>
           </div>
+          {preview.nasiya > 0 && <div className="mt-1 text-xs text-slate-500">Nasiyaga berildi (savdoga qo'shilmaydi): {fmt(preview.nasiya)}</div>}
           {preview.warnings.map((w) => (
             <p key={w} className="mt-2 rounded-lg bg-debt-50 px-2 py-1.5 text-xs font-medium text-debt-700">
               {w}
@@ -311,7 +288,7 @@ export function CashList({ entries, empty = "Yozuv yo'q" }: { entries: CashEntry
           <div key={e.id} className={`flex items-center justify-between gap-3 px-4 py-3 ${e.deleted ? "opacity-40" : ""}`}>
             <div className={`min-w-0 ${e.deleted ? "line-through" : ""}`}>
               <div className="text-sm font-medium text-slate-800">
-                {e.type === "out" ? categoryLabel(e.category) : "Boshqa kirim"}
+                {e.type === "out" ? categoryLabel(e.category) : e.category === SALE_CATEGORY ? "Click to'lov" : "Boshqa kirim"}
                 {e.deleted && " (o'chirilgan)"}
               </div>
               <div className="truncate text-xs text-slate-400">
