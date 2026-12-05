@@ -1,20 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { fmt } from "@/lib/format";
+import { fmt, shortSum } from "@/lib/format";
 
 export interface Series {
   key: string;
   label: string;
   color: string;
-}
-
-// Qisqa summa: 1 250 000 -> "1,3 mln", 800 000 -> "800 ming"
-export function shortSum(n: number): string {
-  const a = Math.abs(n);
-  if (a >= 1_000_000) return `${(n / 1_000_000).toFixed(a >= 10_000_000 ? 0 : 1).replace(".", ",")} mln`;
-  if (a >= 1_000) return `${Math.round(n / 1_000)} ming`;
-  return String(n);
 }
 
 function niceMax(v: number): number {

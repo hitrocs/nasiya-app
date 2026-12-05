@@ -60,7 +60,7 @@ export function dayStart(d: Date, addDays = 0): Date {
   return new Date(Date.UTC(t.y, t.m, t.d + addDays) - TZ_OFFSET_MS);
 }
 
-export type RangeKey = "today" | "yesterday" | "week" | "month" | "all" | "custom";
+export type RangeKey = "today" | "yesterday" | "week" | "month" | "prevmonth" | "all" | "custom";
 
 export interface DateRange {
   key: RangeKey;
@@ -89,6 +89,15 @@ export function resolveRange(key: string | undefined, fromStr?: string, toStr?: 
       from: new Date(Date.UTC(t.y, t.m, 1) - TZ_OFFSET_MS),
       to: new Date(Date.UTC(t.y, t.m + 1, 1) - TZ_OFFSET_MS),
       label: "Shu oy",
+    };
+  }
+  if (key === "prevmonth") {
+    const t = tz(now);
+    return {
+      key: "prevmonth",
+      from: new Date(Date.UTC(t.y, t.m - 1, 1) - TZ_OFFSET_MS),
+      to: new Date(Date.UTC(t.y, t.m, 1) - TZ_OFFSET_MS),
+      label: "O'tgan oy",
     };
   }
   if (key === "all") return { key: "all", from: new Date(0), to: new Date("2100-01-01T00:00:00Z"), label: "Hammasi" };
@@ -142,3 +151,11 @@ export function parseAmount(raw: string | number): number {
 
 // Mijoz ID: 482913 -> "482 913"
 export const formatCode = (code: number | null | undefined) => (code ? `${String(code).slice(0, 3)} ${String(code).slice(3)}` : "");
+
+// Qisqa summa: 1 250 000 -> "1,3 mln", 800 000 -> "800 ming"
+export function shortSum(n: number): string {
+  const a = Math.abs(n);
+  if (a >= 1_000_000) return `${(n / 1_000_000).toFixed(a >= 10_000_000 ? 0 : 1).replace(".", ",")} mln`;
+  if (a >= 1_000) return `${Math.round(n / 1_000)} ming`;
+  return String(n);
+}

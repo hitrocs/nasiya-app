@@ -6,7 +6,7 @@ import { CalendarDays, Loader2 } from "lucide-react";
 import { Button, Field, Modal, inputCls } from "@/components/ui";
 import type { RangeKey } from "@/lib/format";
 
-const CHIPS: [RangeKey, string][] = [
+export const DEFAULT_CHIPS: [RangeKey, string][] = [
   ["today", "Bugun"],
   ["yesterday", "Kecha"],
   ["week", "7 kun"],
@@ -23,7 +23,11 @@ export function RangeFilter({
   from,
   to,
   keep = {},
+  chips = DEFAULT_CHIPS,
+  defaultKey = "today",
 }: {
+  defaultKey?: RangeKey; // URL'da r bo'lmaganda tanlanadigan davr
+  chips?: [RangeKey, string][];
   rangeKey: RangeKey;
   label: string;
   from?: string;
@@ -41,7 +45,7 @@ export function RangeFilter({
 
   function go(key: RangeKey, extra: Record<string, string> = {}) {
     const q = new URLSearchParams(keep);
-    if (key !== "today") q.set("r", key);
+    if (key !== defaultKey) q.set("r", key);
     for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v);
     const s = q.toString();
     setTarget(key);
@@ -56,7 +60,7 @@ export function RangeFilter({
   return (
     <div className="mb-3">
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        {CHIPS.map(([k, l]) => (
+        {chips.map(([k, l]) => (
           <button key={k} type="button" onClick={() => go(k)} className={chip(active === k)} aria-pressed={active === k}>
             {pending && target === k && <Loader2 size={14} className="animate-spin" />}
             {l}

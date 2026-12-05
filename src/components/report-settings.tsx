@@ -43,7 +43,7 @@ export function ReportSettings({ linked, group, defaultLimit }: { linked: boolea
           <BarChart3 size={18} className="text-brand" /> Kunlik hisobot
         </div>
         <p className="mb-3 text-sm text-slate-500">
-          Har kuni kechqurun (21:00 atrofida) Telegramga keladi: nasiya, to'lov, kassa, xodimlar, muddati o'tgan qarzlar.
+          Kun yopilganda darhol keladi (yopilmasa 23:30 da, savdosiz). 22:00 va 23:00 da guruhga kunni yopish eslatmasi boradi. Hisobotda: nasiya, to'lov, kassa, xodimlar, muddati o'tgan qarzlar.
         </p>
         {group && <div className="mb-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800">✓ Jamoa guruhiga yuboriladi</div>}
         <div className={`mb-3 rounded-xl px-3 py-2 text-sm ${linked ? "bg-brand-50 text-brand-800" : "bg-slate-50 text-slate-600"}`}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CalendarCheck, Minus, Plus, Smartphone, Trash2 } from "lucide-react";
+import { CalendarCheck, Minus, Smartphone, Trash2 } from "lucide-react";
 import { addCashEntry, deleteCashEntry, saveClosing } from "@/app/actions/cash";
 import { AmountInput, Button, ConfirmDialog, Empty, Field, Modal, inputCls } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -33,23 +33,20 @@ type EntryKind = "click" | "in" | "out";
 
 export function KassaActions({ day, isToday, flows, closing }: { day: string; isToday: boolean; flows: DayFlows; closing: Closing | null }) {
   const [open, setOpen] = useState<EntryKind | "close" | null>(null);
-  const btn = "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-sm font-semibold sm:flex-row sm:gap-2 sm:text-base";
+  const btn = "flex min-h-14 items-center justify-center gap-2 rounded-2xl font-semibold";
   return (
     <>
-      <div className="mb-5 grid grid-cols-3 gap-2.5">
+      <div className="mb-4 grid grid-cols-2 gap-3">
         <button type="button" onClick={() => setOpen("click")} className={`${btn} bg-[#6a4ce2] text-white shadow-md shadow-[#6a4ce2]/25 active:brightness-95`}>
           <Smartphone size={20} /> Click to'lov
         </button>
         <button type="button" onClick={() => setOpen("out")} className={`${btn} bg-debt-600 text-white shadow-md shadow-debt-600/25 active:bg-debt-700`}>
           <Minus size={20} /> Chiqim
         </button>
-        <button type="button" onClick={() => setOpen("in")} className={`${btn} border-2 border-brand-600 bg-white text-brand-700 active:bg-brand-50`}>
-          <Plus size={20} /> Boshqa kirim
-        </button>
         <button
           type="button"
           onClick={() => setOpen("close")}
-          className="col-span-3 flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 font-semibold text-white shadow-md shadow-brand-600/25 active:bg-brand-700"
+          className="col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 font-semibold text-white shadow-md shadow-brand-600/25 active:bg-brand-700"
         >
           <CalendarCheck size={20} /> {closing ? "Kun yakunini tahrirlash" : isToday ? "Kunni yopish" : `${dayLabel(day)} kunini yopish`}
         </button>

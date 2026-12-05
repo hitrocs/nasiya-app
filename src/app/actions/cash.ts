@@ -6,7 +6,7 @@ import { assertUser } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
 import { addDays, clickTotal, emptyDay, groupFlows, isYmd, ymd } from "@/lib/kassa";
 import { getDailyFlows } from "@/lib/queries";
-import { sendDailyReport } from "@/lib/report";
+import { sendClosedReport } from "@/lib/report";
 
 const schema = z.object({
   id: z.string().min(8).max(64),
@@ -110,14 +110,14 @@ export async function saveClosing(input: z.input<typeof closingSchema>): Promise
   const { error } = await db().from("daily_closings").upsert(row, { onConflict: "day" });
   if (error) return { ok: false, message: dbError(error).message };
   revalidatePath("/", "layout");
-  if (!existing && v.day === ymd()) {
-    // Bugungi kun birinchi marta yopildi: hisobot guruhga darhol ketadi
+  if (!existing) {
+    // Kun birinchi marta yopildi: to'liq hisobot guruhga darhol ketadi (23:30 dan keyin yopilsa ham)
     try {
-      await sendDailyReport();
+      const r = await sendClosedReport(v.day);
+      if (r?.sent) return { ok: true, message: "Kun yopildi. Hisobot Telegram guruhga yuborildi" };
     } catch {
       // hisobot ketmasa ham kun yopilgan bo'lib qoladi
     }
-    return { ok: true, message: "Kun yopildi. Hisobot Telegramga yuborildi" };
   }
   return { ok: true, message: existing ? "Kun yakuni yangilandi" : "Kun yopildi" };
 }

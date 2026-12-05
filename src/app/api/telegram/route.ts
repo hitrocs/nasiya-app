@@ -169,7 +169,7 @@ async function handle(msg: TgMessage) {
     if (!data?.length) return tgSend(chatId, "Admin hisobi topilmadi.");
     return tgSend(
       chatId,
-      `✅ <b>${esc(String(data[0].name || "Admin"))}</b>, kunlik hisobot shu chatga keladi: har kuni kechqurun soat 21:00 atrofida.`,
+      `✅ <b>${esc(String(data[0].name || "Admin"))}</b>, kunlik hisobot shu chatga keladi: kun yopilganda (yopilmasa soat 23:30 da).`,
       NO_KEYBOARD,
     );
   }

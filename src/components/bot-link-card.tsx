@@ -60,8 +60,16 @@ export function BotLinkCard({
       </div>
       <div className="mb-3 text-sm text-slate-600">
         Mijoz ID: <b className="tabular text-slate-900">{formatCode(code)}</b>
-        {botName && <span className="text-slate-400"> · botda shu raqamni yozsa ham ulanadi</span>}
       </div>
+      {botName && (
+        <p className="-mt-2 mb-3 text-xs text-slate-500">
+          Mijoz Telegramda{" "}
+          <a href={`https://t.me/${botName.replace(/^@/, "")}`} target="_blank" rel="noreferrer" className="font-semibold text-sky-600">
+            @{botName.replace(/^@/, "")}
+          </a>{" "}
+          botiga kirib, shu ID raqamni yozsa ham ulanadi.
+        </p>
+      )}
       <div className="grid grid-cols-3 gap-2">
         <Button tone="ghost" className="min-h-11 px-2 text-sm" disabled={!qrSvg} onClick={() => setQr(true)}>
           <QrCode size={17} /> QR

@@ -2,7 +2,8 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/supabase";
 import { env } from "@/lib/env";
-import { fmtDate, resolveRange } from "@/lib/format";
+import { fmtDate } from "@/lib/format";
+import { escHtml } from "@/lib/messages";
 import { OVERDUE_DAYS } from "@/lib/debt";
 import { STATUS, type StatusKey } from "@/lib/status";
 
@@ -22,9 +23,9 @@ import {
 import { formatDailyReport, type DailyReportData } from "@/lib/report-format";
 import { tgSend } from "@/lib/telegram";
 
-export async function collectDailyReport(now = new Date()): Promise<DailyReportData> {
-  const day = resolveRange("today", undefined, undefined, now);
-  const today = ymd(now);
+export async function collectDailyReport(today: string = ymd()): Promise<DailyReportData> {
+  const dayFrom = new Date(`${today}T00:00:00+05:00`);
+  const day = { from: dayFrom, to: new Date(dayFrom.getTime() + 86_400_000) };
   const [ledger, cash, debt, ov, staff, txns, addedToday, flowRows, closing] = await Promise.all([
     getLedgerStats(day.from, day.to),
     getCashStats(day.from, day.to),
@@ -49,7 +50,7 @@ export async function collectDailyReport(now = new Date()): Promise<DailyReportD
 
   return {
     shop: env.shopName(),
-    dateLabel: fmtDate(now),
+    dateLabel: fmtDate(dayFrom),
     debt: { cnt: ledger.debtCnt, sum: ledger.debtSum },
     pay: { cnt: ledger.payCnt, sum: ledger.paySum },
     cash: { inCnt: cash.inCnt, inSum: cash.inSum, outCnt: cash.outCnt, outSum: cash.outSum },
@@ -69,8 +70,12 @@ export async function collectDailyReport(now = new Date()): Promise<DailyReportD
   };
 }
 
-// Hisobotni guruhga (REPORT_CHAT_ID) va Telegramini ulagan faol adminlarga yuboradi
-export async function sendDailyReport(now = new Date()): Promise<{ sent: number; failed: number; recipients: number; errors: string[] }> {
+// Hisobot oluvchilar: guruh (REPORT_CHAT_ID) va Telegramini ulagan faol adminlar
+async function recipients(groupOnly = false): Promise<Set<number>> {
+  const chats = new Set<number>();
+  const group = env.reportChatId();
+  if (group) chats.add(group);
+  if (groupOnly && chats.size) return chats;
   const { data: admins, error } = await db()
     .from("app_users")
     .select("id,tg_chat_id")
@@ -78,14 +83,13 @@ export async function sendDailyReport(now = new Date()): Promise<{ sent: number;
     .eq("active", true)
     .not("tg_chat_id", "is", null);
   if (error) throw new Error(error.message);
-  const chats = new Set<number>((admins ?? []).map((a) => Number(a.tg_chat_id)));
-  const group = env.reportChatId();
-  if (group) chats.add(group);
-  if (!chats.size) return { sent: 0, failed: 0, recipients: 0, errors: [] };
+  for (const a of admins ?? []) chats.add(Number(a.tg_chat_id));
+  return chats;
+}
 
-  const text = formatDailyReport(await collectDailyReport(now));
+async function broadcast(text: string, chats: Set<number>, button?: { text: string; path: string }) {
   const base = env.appUrl();
-  const extra = base ? { reply_markup: { inline_keyboard: [[{ text: "Saytni ochish", url: base }]] } } : {};
+  const extra = base && button ? { reply_markup: { inline_keyboard: [[{ text: button.text, url: base + button.path }]] } } : {};
   let sent = 0;
   let failed = 0;
   const errors: string[] = [];
@@ -98,6 +102,34 @@ export async function sendDailyReport(now = new Date()): Promise<{ sent: number;
     }
   }
   return { sent, failed, recipients: chats.size, errors };
+}
+
+// Kunlik hisobot (day: YYYY-MM-DD, Toshkent). Kun yopilmagan bo'lsa savdo "yopilmagan" bo'lib chiqadi.
+export async function sendDailyReport(day: string = ymd()): Promise<{ sent: number; failed: number; recipients: number; errors: string[] }> {
+  const chats = await recipients();
+  if (!chats.size) return { sent: 0, failed: 0, recipients: 0, errors: [] };
+  return broadcast(formatDailyReport(await collectDailyReport(day)), chats, { text: "Saytni ochish", path: "/" });
+}
+
+// Bir xil xabar bir kunda ikki marta ketmasligi uchun (cron qayta chaqirsa ham). true: birinchi marta.
+export async function claimReportEvent(day: string, kind: string): Promise<boolean> {
+  const { data, error } = await db().from("report_events").upsert({ day, kind }, { onConflict: "day,kind", ignoreDuplicates: true }).select("day");
+  if (error) throw new Error(error.message);
+  return !!data?.length;
+}
+
+// Kun yopilganda: hisobot (shu kun uchun birinchi marta yopilganda)
+export async function sendClosedReport(day: string) {
+  if (!(await claimReportEvent(day, "report_closed"))) return null;
+  return sendDailyReport(day);
+}
+
+// Kechki eslatma guruhga (22:00 va 23:00)
+export async function sendCloseReminder(day: string, second: boolean) {
+  const text = second
+    ? `⚠️ <b>${escHtml(env.shopName())}: kun hali yopilmagan</b>\n🗓 ${fmtDate(new Date(`${day}T12:00:00+05:00`))}\n\nKassa → «Kunni yopish». Soat 23:30 gacha yopilmasa, hisobot savdosiz yuboriladi.`
+    : `⏰ <b>${escHtml(env.shopName())}: kunni yopish vaqti</b>\n🗓 ${fmtDate(new Date(`${day}T12:00:00+05:00`))}\n\nKassa → «Kunni yopish»: kassadagi naqd pulni sanang, Humo va Uzcard terminal jamini kiriting.`;
+  return broadcast(text, await recipients(true), { text: "Kunni yopish", path: "/kassa" });
 }
 
 // ---------- Admin Telegramini ulash: imzolangan /start kodi ----------
