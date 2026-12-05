@@ -37,3 +37,14 @@ export function sumInRange(txns: CabTxn[], type: CabTxn["type"], from: Date, to:
     return t.type === type && d >= f && d < e ? s + t.amount : s;
   }, 0);
 }
+
+// Mijoz raqami (kartadagi): mijoz id'sidan barqaror 8 xonali raqam. Kelajakda bonus/keshbek uchun.
+export function memberNumber(id: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const n = String(h % 100_000_000).padStart(8, "0");
+  return `${n.slice(0, 4)} ${n.slice(4)}`;
+}

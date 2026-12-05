@@ -29,6 +29,8 @@ export const env = {
     return v ? `https://${v}` : undefined;
   },
   shopPhone: () => read("SHOP_PHONE"),
+  shopAddress: () => read("SHOP_ADDRESS"),
+  shopHours: () => read("SHOP_HOURS"),
   mzDomain: () => read("MOIZVONKI_DOMAIN"),
   mzUser: () => read("MOIZVONKI_EMAIL"),
   mzKey: () => read("MOIZVONKI_API_KEY"),

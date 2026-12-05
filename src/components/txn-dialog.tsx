@@ -49,7 +49,6 @@ export function TxnDialog({
   const [fixPhone, setFixPhone] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [phoneError, setPhoneError] = useState("");
@@ -108,7 +107,7 @@ export function TxnDialog({
         type,
         amount: amt,
         note: note.trim(),
-        notify,
+        notify: true,
         overpay: overpayChoice,
         customerId: picked?.id,
         newCustomer: !picked && mode === "new" ? { name: newName.trim(), phone: newPhone } : undefined,
@@ -296,17 +295,10 @@ export function TxnDialog({
           <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="ixtiyoriy" maxLength={200} />
         </Field>
 
-        <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 px-4 py-3">
-          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 size-5 accent-brand-600" />
-          <span className="text-sm">
-            <span className="flex items-center gap-1.5 font-medium text-slate-800">
-              <MessageCircle size={15} /> Mijozga xabar yuborilsin
-            </span>
-            <span className="block text-xs text-slate-500">
-              {picked?.tg ? "Telegram bot orqali (bepul)" : "SMS orqali. Mijoz Telegram botga ulansa, xabar botga boradi"}
-            </span>
-          </span>
-        </label>
+        <p className="mb-4 flex items-center gap-1.5 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-800">
+          <MessageCircle size={14} className="shrink-0" />
+          {picked?.tg ? "Mijozga Telegram bot orqali xabar boradi" : "Mijozga SMS boradi (Telegram botga ulansa, botga boradi)"}
+        </p>
 
         {error && <p className="mb-3 rounded-xl bg-debt-50 px-3 py-2 text-sm font-medium text-debt-700">{error}</p>}
 

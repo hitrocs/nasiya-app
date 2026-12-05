@@ -9,7 +9,7 @@ import { countSmsSentToday } from "@/lib/queries";
 import type { NotifyOutcome } from "@/lib/types";
 
 export interface NotifyInput {
-  customer: { id: string; name: string; phone: string | null; tg_chat_id: number | null; tg_notify?: boolean };
+  customer: { id: string; name: string; phone: string | null; tg_chat_id: number | null };
   txnId: string;
   type: "debt" | "pay";
   amount: number;
@@ -46,11 +46,6 @@ async function logNotification(row: {
 // Telegram ulangan bo'lsa Telegram (bepul), bo'lmasa SMS. Telegram ishlamasa SMSga o'tadi.
 export async function notifyCustomer(i: NotifyInput): Promise<NotifyOutcome> {
   const phone = toE164(i.customer.phone);
-
-  if (i.customer.tg_chat_id && i.customer.tg_notify === false) {
-    // Mijoz botda xabarnomani o'zi o'chirgan: SMS ham yubormaymiz
-    return { channel: "telegram", status: "skipped", detail: "mijoz Telegramda xabarnomani o'chirgan" };
-  }
 
   if (i.customer.tg_chat_id) {
     const body = buildTelegramText(msgInput(i), env.shopName());

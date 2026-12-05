@@ -14,23 +14,8 @@ interface TgMessage {
   contact?: { phone_number: string; user_id?: number };
 }
 
-const BTN = {
-  cabinet: "🏠 Kabinet",
-  debt: "💰 Qarzim",
-  history: "📜 Tarix",
-  notifyOn: "🔔 Xabarnomani yoqish",
-  notifyOff: "🔕 Xabarnomani o'chirish",
-};
-
-function menu(notifyOn: boolean) {
-  return {
-    reply_markup: {
-      keyboard: [[{ text: BTN.cabinet }], [{ text: BTN.debt }, { text: BTN.history }], [{ text: notifyOn ? BTN.notifyOff : BTN.notifyOn }]],
-      resize_keyboard: true,
-      is_persistent: true,
-    },
-  };
-}
+// Pastki klaviatura ishlatilmaydi. Kabinet chat menyusidagi tugma va xabar ostidagi tugma orqali ochiladi.
+const NO_KEYBOARD = { reply_markup: { remove_keyboard: true } };
 
 const ASK_PHONE = {
   reply_markup: {
@@ -52,8 +37,6 @@ function balanceLine(c: CustomerRow) {
   const v = b < 0 ? `Qarzingiz: <b>${fmt(-b)} so'm</b>` : b > 0 ? `Haqingiz: <b>${fmt(b)} so'm</b>` : "Qarzingiz yo'q ✅";
   return `${esc(c.name)}\n${v}`;
 }
-
-const notifyState = (list: CustomerRow[]) => list.some((c) => c.tg_notify);
 
 async function needPhone(chatId: number) {
   return tgSend(chatId, "Avval do'kondagi telefon raqamingizni yuboring.", ASK_PHONE);
@@ -81,7 +64,7 @@ async function showHistory(chatId: number) {
     .not("deleted", "is", true)
     .order("date", { ascending: false })
     .limit(10);
-  if (!data?.length) return tgSend(chatId, "Hali amallar yo'q.", menu(notifyState(list)));
+  if (!data?.length) return tgSend(chatId, "Hali amallar yo'q.", cabinetInlineButton());
   const lines = data.map((t) => {
     const sign = t.type === "debt" ? "🔴 −" : "🟢 +";
     return `${sign}${fmt(Number(t.amount))} so'm · ${fmtDate(t.date)} ${fmtTime(t.date)}${t.note ? " · " + esc(String(t.note)) : ""}`;
@@ -94,19 +77,6 @@ async function openCabinet(chatId: number) {
   if (!list.length) return needPhone(chatId);
   if (!cabinetUrl()) return tgSend(chatId, "Kabinet hozircha sozlanmagan.");
   return tgSend(chatId, "Shaxsiy kabinetingizni ochish uchun tugmani bosing 👇", cabinetInlineButton());
-}
-
-async function setNotify(chatId: number, on: boolean) {
-  const list = await customersByChat(chatId);
-  if (!list.length) return needPhone(chatId);
-  await db().from("customers").update({ tg_notify: on }).eq("tg_chat_id", chatId);
-  return tgSend(
-    chatId,
-    on
-      ? "🔔 Xabarnoma yoqildi. Har bir nasiya va to'lov haqida xabar olasiz."
-      : "🔕 Xabarnoma o'chirildi. Hisobingizni kabinetda ko'rishingiz mumkin.",
-    menu(on),
-  );
 }
 
 async function linkByContact(msg: TgMessage) {
@@ -128,11 +98,11 @@ async function linkByContact(msg: TgMessage) {
   }
   await db()
     .from("customers")
-    .update({ tg_chat_id: chatId, tg_linked_at: new Date().toISOString(), tg_notify: true })
+    .update({ tg_chat_id: chatId, tg_linked_at: new Date().toISOString() })
     .in("id", found.map((x) => x.id));
   const body = found.map(balanceLine).join("\n\n");
-  await tgSend(chatId, `✅ <b>Ulandi!</b> Endi nasiya va to'lovlar haqida xabarlar shu yerga keladi.\n\n${body}`, menu(true));
-  return tgSend(chatId, "Butun tarix va hisob-kitob shaxsiy kabinetingizda:", cabinetInlineButton());
+  await tgSend(chatId, `✅ <b>Ulandi!</b> Endi nasiya va to'lovlar haqida xabarlar shu yerga keladi.\n\n${body}`, NO_KEYBOARD);
+  return tgSend(chatId, "Shaxsiy kabinetingiz tayyor 👇", cabinetInlineButton());
 }
 
 async function handle(msg: TgMessage) {
@@ -146,7 +116,7 @@ async function handle(msg: TgMessage) {
   if (cmd === "/start") {
     const linked = await customersByChat(chatId);
     if (linked.length) {
-      await tgSend(chatId, `Assalomu alaykum${msg.from?.first_name ? ", " + esc(msg.from.first_name) : ""}! 👋`, menu(notifyState(linked)));
+      await tgSend(chatId, `Assalomu alaykum${msg.from?.first_name ? ", " + esc(msg.from.first_name) : ""}! 👋`, NO_KEYBOARD);
       return showDebt(chatId);
     }
     return tgSend(
@@ -155,20 +125,13 @@ async function handle(msg: TgMessage) {
       ASK_PHONE,
     );
   }
-  if (text === BTN.cabinet || cmd === "/kabinet") return openCabinet(chatId);
-  if (text === BTN.debt || cmd === "/qarz") return showDebt(chatId);
-  if (text === BTN.history || cmd === "/tarix") return showHistory(chatId);
-  if (text === BTN.notifyOff || cmd === "/stop") return setNotify(chatId, false);
-  if (text === BTN.notifyOn) return setNotify(chatId, true);
-  if (cmd === "/xabarnoma") {
-    const list = await customersByChat(chatId);
-    if (!list.length) return needPhone(chatId);
-    return setNotify(chatId, !notifyState(list));
-  }
+  if (cmd === "/kabinet") return openCabinet(chatId);
+  if (cmd === "/qarz") return showDebt(chatId);
+  if (cmd === "/tarix") return showHistory(chatId);
 
   const list = await customersByChat(chatId);
   return list.length
-    ? tgSend(chatId, "Quyidagi tugmalardan foydalaning 👇", menu(notifyState(list)))
+    ? tgSend(chatId, "Hisobingiz va boshqa imkoniyatlar shaxsiy kabinetda 👇", cabinetInlineButton())
     : needPhone(chatId);
 }
 

@@ -16,7 +16,7 @@ const schema = z
     type: z.enum(["debt", "pay"]),
     amount: z.number().int().positive().max(1_000_000_000_000),
     note: z.string().trim().max(200).optional(),
-    notify: z.boolean(),
+    notify: z.boolean().optional(), // e'tiborga olinmaydi: xabarnoma doim yuboriladi
     overpay: z.enum(["surplus", "cap"]).optional(),
     customerId: z.string().min(1).max(64).optional(),
     newCustomer: z.object({ name: z.string().trim().min(2).max(80), phone: z.string() }).optional(),
@@ -96,29 +96,19 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
 
   // 4) Xabarnoma (xato bo'lsa ham amal saqlangan bo'lib qoladi)
   let outcome: NotifyOutcome | undefined;
-  if (v.notify) {
-    try {
-      const fresh = await getCustomer(customer.id);
-      outcome = await notifyCustomer({
-        customer: {
-          id: customer.id,
-          name: customer.name,
-          phone: customer.phone,
-          tg_chat_id: fresh?.tg_chat_id ?? customer.tg_chat_id,
-          tg_notify: fresh?.tg_notify ?? customer.tg_notify,
-        },
-        txnId: v.txnId,
-        type: v.type,
-        amount,
-        note: v.note,
-        date,
-        balanceAfter: fresh?.balance ?? customer.balance + (v.type === "debt" ? -amount : amount),
-      });
-    } catch (e) {
-      outcome = { channel: "none", status: "failed", detail: e instanceof Error ? e.message : "xatolik" };
-    }
-  } else {
-    outcome = { channel: "none", status: "off" };
+  try {
+    const fresh = await getCustomer(customer.id);
+    outcome = await notifyCustomer({
+      customer: { id: customer.id, name: customer.name, phone: customer.phone, tg_chat_id: fresh?.tg_chat_id ?? customer.tg_chat_id },
+      txnId: v.txnId,
+      type: v.type,
+      amount,
+      note: v.note,
+      date,
+      balanceAfter: fresh?.balance ?? customer.balance + (v.type === "debt" ? -amount : amount),
+    });
+  } catch (e) {
+    outcome = { channel: "none", status: "failed", detail: e instanceof Error ? e.message : "xatolik" };
   }
   return { ok: true, message: base + outcomeText(outcome), notify: outcome, customerId: customer.id };
 }

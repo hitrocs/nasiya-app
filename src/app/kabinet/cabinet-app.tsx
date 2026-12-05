@@ -1,10 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Bell, BellOff, Loader2, Phone, RefreshCw, Smartphone } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronRight,
+  Clock,
+  Gift,
+  Home,
+  MapPin,
+  Phone,
+  ReceiptText,
+  RefreshCw,
+  ShoppingBag,
+  Smartphone,
+  Store,
+  Tag,
+  User,
+  Wallet,
+} from "lucide-react";
 import { BrandLogo, BrandMark, ZebraStripes } from "@/components/brand";
 import { fmt, fmtDate, fmtTime, resolveRange } from "@/lib/format";
-import { sumInRange, withBalanceAfter, type CabAccount, type CabTxn } from "@/lib/cabinet";
+import { memberNumber, sumInRange, withBalanceAfter, type CabAccount, type CabTxn } from "@/lib/cabinet";
 
 interface TgWebApp {
   initData: string;
@@ -13,8 +30,8 @@ interface TgWebApp {
   close: () => void;
   setHeaderColor?: (c: string) => void;
   setBackgroundColor?: (c: string) => void;
-  HapticFeedback?: { impactOccurred: (s: "light" | "medium") => void; notificationOccurred: (s: "success" | "error") => void };
-  openTelegramLink?: (url: string) => void;
+  HapticFeedback?: { selectionChanged: () => void };
+  BackButton?: { show: () => void; hide: () => void; onClick: (cb: () => void) => void; offClick: (cb: () => void) => void };
 }
 declare global {
   interface Window {
@@ -23,9 +40,8 @@ declare global {
 }
 
 interface Data {
-  shop: { name: string; phone: string | null };
-  user: { firstName: string };
-  notify: boolean;
+  shop: { name: string; phone: string | null; address: string | null; hours: string | null };
+  user: { firstName: string; lastName: string; username: string | null };
   accounts: CabAccount[];
   txns: CabTxn[];
 }
@@ -33,9 +49,11 @@ interface Data {
 type State =
   | { kind: "loading" }
   | { kind: "outside" }
-  | { kind: "not_linked"; bot: string | null }
+  | { kind: "not_linked" }
   | { kind: "error"; message: string }
   | { kind: "ready"; data: Data };
+
+type Tab = "home" | "nasiya" | "aksiya" | "profil";
 
 const webApp = () => (typeof window !== "undefined" ? window.Telegram?.WebApp : undefined);
 
@@ -59,16 +77,6 @@ async function waitForInitData(ms = 2500): Promise<string> {
   }
 }
 
-async function api(body: Record<string, unknown>) {
-  const res = await fetch("/api/kabinet", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-  return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, unknown> };
-}
-
 export function CabinetApp() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [initData, setInitData] = useState("");
@@ -76,9 +84,15 @@ export function CabinetApp() {
   const load = useCallback(async (d: string) => {
     setState({ kind: "loading" });
     try {
-      const { json } = await api({ initData: d, action: "load" });
+      const res = await fetch("/api/kabinet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ initData: d }),
+        cache: "no-store",
+      });
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (json.ok) setState({ kind: "ready", data: json as unknown as Data });
-      else if (json.code === "not_linked") setState({ kind: "not_linked", bot: (json.bot as string) ?? null });
+      else if (json.code === "not_linked") setState({ kind: "not_linked" });
       else if (json.code === "unauthorized") setState({ kind: "error", message: "Kabinetni bot ichidagi tugma orqali qayta oching." });
       else setState({ kind: "error", message: "Ma'lumotni yuklab bo'lmadi. Birozdan keyin urinib ko'ring." });
     } catch {
@@ -105,25 +119,11 @@ export function CabinetApp() {
     };
   }, [load]);
 
-  return (
-    <div className="mx-auto min-h-dvh max-w-md bg-canvas pb-10">
-      <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
-        <ZebraStripes className="h-1" />
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <BrandLogo className="h-7" />
-          {state.kind === "ready" && (
-            <button
-              type="button"
-              aria-label="Yangilash"
-              onClick={() => load(initData)}
-              className="rounded-full p-2 text-slate-500 active:bg-slate-100"
-            >
-              <RefreshCw size={18} />
-            </button>
-          )}
-        </div>
-      </header>
+  if (state.kind === "ready") return <Portal data={state.data} onRefresh={() => load(initData)} />;
 
+  return (
+    <div className="mx-auto min-h-dvh max-w-md bg-canvas">
+      <TopBar />
       {state.kind === "loading" && <Skeleton />}
       {state.kind === "outside" && (
         <Notice icon={<Smartphone size={28} />} title="Telegram orqali oching">
@@ -148,21 +148,204 @@ export function CabinetApp() {
           )}
         </Notice>
       )}
-      {state.kind === "ready" && (
-        <Cabinet
-          data={state.data}
-          initData={initData}
-          onNotifyChange={(on) => setState({ kind: "ready", data: { ...state.data, notify: on } })}
-        />
-      )}
     </div>
   );
 }
 
-function Cabinet({ data, initData, onNotifyChange }: { data: Data; initData: string; onNotifyChange: (on: boolean) => void }) {
+function TopBar({ onRefresh }: { onRefresh?: () => void }) {
+  return (
+    <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
+      <ZebraStripes className="h-1" />
+      <div className="flex items-center justify-between px-4 py-2.5">
+        <BrandLogo className="h-7" />
+        {onRefresh && (
+          <button type="button" aria-label="Yangilash" onClick={onRefresh} className="rounded-full p-2 text-slate-500 active:bg-slate-100">
+            <RefreshCw size={18} />
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+// ---------- Asosiy qobiq: bo'limlar ----------
+function Portal({ data, onRefresh }: { data: Data; onRefresh: () => void }) {
+  const [tab, setTab] = useState<Tab>("home");
+  const [soon, setSoon] = useState<string | null>(null);
+
+  const go = useCallback((t: Tab) => {
+    webApp()?.HapticFeedback?.selectionChanged();
+    setTab(t);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  // Telegram "Orqaga" tugmasi: bo'limdan bosh sahifaga
+  useEffect(() => {
+    const bb = webApp()?.BackButton;
+    if (!bb) return;
+    const back = () => go("home");
+    if (tab === "home") bb.hide();
+    else {
+      bb.show();
+      bb.onClick(back);
+    }
+    return () => bb.offClick(back);
+  }, [tab, go]);
+
+  useEffect(() => {
+    if (!soon) return;
+    const t = setTimeout(() => setSoon(null), 2200);
+    return () => clearTimeout(t);
+  }, [soon]);
+
+  const comingSoon = (label: string) => setSoon(`${label}: tez kunda`);
+
+  return (
+    <div className="mx-auto min-h-dvh max-w-md bg-canvas pb-[calc(5rem+env(safe-area-inset-bottom))]">
+      <TopBar onRefresh={onRefresh} />
+      {tab === "home" && <HomeTab data={data} go={go} comingSoon={comingSoon} />}
+      {tab === "nasiya" && <NasiyaTab data={data} />}
+      {tab === "aksiya" && <PromoTab />}
+      {tab === "profil" && <ProfileTab data={data} />}
+
+      {soon && (
+        <div className="anim-toast fixed inset-x-4 top-16 z-40 mx-auto max-w-sm rounded-xl bg-ink px-4 py-3 text-center text-sm font-semibold text-white shadow-lg">
+          {soon}
+        </div>
+      )}
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <div className="mx-auto flex max-w-md">
+          {(
+            [
+              ["home", "Asosiy", Home],
+              ["nasiya", "Nasiya", Wallet],
+              ["aksiya", "Aksiyalar", Tag],
+              ["profil", "Profil", User],
+            ] as const
+          ).map(([k, label, Icon]) => {
+            const on = tab === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => go(k)}
+                className={`relative flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold ${on ? "text-brand" : "text-slate-400"}`}
+              >
+                {on && <span className="absolute inset-x-7 top-0 h-0.5 rounded-full bg-accent" />}
+                <Icon size={22} strokeWidth={on ? 2.4 : 2} />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+// ---------- Asosiy ----------
+function HomeTab({ data, go, comingSoon }: { data: Data; go: (t: Tab) => void; comingSoon: (l: string) => void }) {
+  const main = data.accounts[0];
+  const balance = data.accounts.reduce((s, a) => s + a.balance, 0);
+  const name = data.user.firstName || main.name;
+
+  const services: { label: string; icon: React.ElementType; onClick: () => void; soon?: boolean }[] = [
+    { label: "Nasiya", icon: Wallet, onClick: () => go("nasiya") },
+    { label: "Aksiyalar", icon: Tag, onClick: () => go("aksiya") },
+    { label: "Bonuslar", icon: Gift, onClick: () => comingSoon("Bonuslar"), soon: true },
+    { label: "Buyurtma", icon: ShoppingBag, onClick: () => comingSoon("Buyurtma berish"), soon: true },
+    { label: "Xaridlarim", icon: ReceiptText, onClick: () => comingSoon("Xaridlar tarixi"), soon: true },
+    { label: "Do'kon", icon: Store, onClick: () => go("profil") },
+  ];
+
+  return (
+    <main className="px-4 pt-4">
+      <h1 className="text-xl font-extrabold text-brand">Assalomu alaykum, {name}!</h1>
+      <p className="mb-4 text-sm text-ink-soft">{data.shop.name} do'koniga xush kelibsiz</p>
+
+      {/* Mijoz kartasi */}
+      <section className="relative mb-4 overflow-hidden rounded-[1.5rem] bg-brand text-white shadow-lg shadow-brand/20">
+        <div className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-100">Mijoz kartasi</div>
+              <div className="mt-1 truncate text-lg font-extrabold">{main.name}</div>
+            </div>
+            <div className="shrink-0 rounded-xl bg-white p-1">
+              <BrandMark className="size-10" />
+            </div>
+          </div>
+          <div className="tabular mt-6 text-2xl font-bold tracking-[0.15em]">{memberNumber(main.id)}</div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-xs text-brand-100">
+            <span className="truncate">{main.phone ?? ""}</span>
+            <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 font-semibold">Bonus: tez kunda</span>
+          </div>
+        </div>
+        <ZebraStripes className="h-2.5" />
+      </section>
+
+      {/* Nasiya qisqacha */}
+      <button
+        type="button"
+        onClick={() => go("nasiya")}
+        className="mb-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3.5 text-left active:bg-slate-50"
+      >
+        <span className="flex items-center gap-3">
+          <span className={`grid size-10 place-items-center rounded-full ${balance < 0 ? "bg-debt-50 text-debt-600" : "bg-brand-50 text-brand"}`}>
+            <Wallet size={19} />
+          </span>
+          <span>
+            <span className="block text-xs font-medium text-ink-soft">Nasiya hisobi</span>
+            <span className={`tabular block text-lg font-extrabold ${balance < 0 ? "text-debt-600" : "text-brand"}`}>
+              {balance < 0 ? `Qarz: ${fmt(-balance)} so'm` : balance > 0 ? `Haqingiz: ${fmt(balance)} so'm` : "Qarzingiz yo'q ✓"}
+            </span>
+          </span>
+        </span>
+        <ChevronRight size={20} className="text-slate-400" />
+      </button>
+
+      <h2 className="mb-2 font-bold text-brand">Xizmatlar</h2>
+      <div className="mb-5 grid grid-cols-3 gap-2.5">
+        {services.map(({ label, icon: Icon, onClick, soon }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={onClick}
+            className="relative flex flex-col items-center gap-2 rounded-2xl border border-line bg-white px-2 py-4 active:bg-slate-50"
+          >
+            {soon && (
+              <span className="absolute right-1.5 top-1.5 rounded-full bg-accent-50 px-1.5 py-px text-[9px] font-bold text-accent-700">
+                tez kunda
+              </span>
+            )}
+            <span className={`grid size-11 place-items-center rounded-2xl ${soon ? "bg-slate-100 text-slate-500" : "bg-brand-50 text-brand"}`}>
+              <Icon size={22} />
+            </span>
+            <span className="text-xs font-semibold text-slate-700">{label}</span>
+          </button>
+        ))}
+      </div>
+
+      <section className="mb-4 overflow-hidden rounded-2xl border border-line bg-white">
+        <div className="flex gap-3 p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-50 text-accent-700">
+            <Tag size={19} />
+          </span>
+          <div>
+            <div className="text-sm font-bold">Yangiliklar va aksiyalar</div>
+            <p className="text-xs text-ink-soft">Chegirmalar, yangi mahsulotlar va do'kon yangiliklari shu yerda e'lon qilinadi.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+// ---------- Nasiya ----------
+function NasiyaTab({ data }: { data: Data }) {
   const [accountId, setAccountId] = useState<string>(data.accounts.length > 1 ? "all" : data.accounts[0].id);
   const [filter, setFilter] = useState<"all" | "debt" | "pay">("all");
-  const [saving, setSaving] = useState(false);
 
   const visibleAccounts = accountId === "all" ? data.accounts : data.accounts.filter((a) => a.id === accountId);
   const balance = visibleAccounts.reduce((s, a) => s + a.balance, 0);
@@ -180,30 +363,11 @@ function Cabinet({ data, initData, onNotifyChange }: { data: Data; initData: str
     byDay.set(k, [...(byDay.get(k) ?? []), t]);
   }
   const groups = [...byDay.entries()];
-
-  async function toggleNotify() {
-    const next = !data.notify;
-    setSaving(true);
-    try {
-      const { json } = await api({ initData, action: "notify", on: next });
-      if (json.ok) {
-        onNotifyChange(next);
-        webApp()?.HapticFeedback?.notificationOccurred("success");
-      } else {
-        webApp()?.HapticFeedback?.notificationOccurred("error");
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
   const status = balance < 0 ? "Qarzingiz" : balance > 0 ? "Haqingiz (oldindan to'langan)" : "Qarzingiz yo'q";
 
   return (
     <main className="px-4 pt-4">
-      <p className="mb-3 text-sm text-ink-soft">
-        Assalomu alaykum{data.user.firstName ? `, ${data.user.firstName}` : ""}!
-      </p>
+      <h1 className="mb-3 text-xl font-extrabold text-brand">Nasiya</h1>
 
       {data.accounts.length > 1 && (
         <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -240,7 +404,7 @@ function Cabinet({ data, initData, onNotifyChange }: { data: Data; initData: str
         <ZebraStripes className="h-2.5" />
       </section>
 
-      <div className="mb-3 grid grid-cols-2 gap-3">
+      <div className="mb-5 grid grid-cols-2 gap-3">
         <div className="rounded-2xl border border-line bg-white px-4 py-3">
           <div className="text-xs font-medium text-ink-soft">Bu oy olingan</div>
           <div className="tabular mt-0.5 text-lg font-bold text-debt-600">{fmt(monthDebt)}</div>
@@ -250,32 +414,6 @@ function Cabinet({ data, initData, onNotifyChange }: { data: Data; initData: str
           <div className="tabular mt-0.5 text-lg font-bold text-brand">{fmt(monthPay)}</div>
         </div>
       </div>
-
-      <button
-        type="button"
-        onClick={toggleNotify}
-        disabled={saving}
-        className="mb-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-left"
-      >
-        <span className="flex items-center gap-3">
-          <span className={`grid size-9 place-items-center rounded-full ${data.notify ? "bg-brand-50 text-brand" : "bg-slate-100 text-slate-500"}`}>
-            {data.notify ? <Bell size={18} /> : <BellOff size={18} />}
-          </span>
-          <span>
-            <span className="block text-sm font-semibold">Xabarnoma</span>
-            <span className="block text-xs text-ink-soft">
-              {data.notify ? "Har bir nasiya va to'lov haqida xabar olasiz" : "O'chirilgan: xabar kelmaydi"}
-            </span>
-          </span>
-        </span>
-        {saving ? (
-          <Loader2 size={20} className="animate-spin text-slate-400" />
-        ) : (
-          <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${data.notify ? "bg-brand" : "bg-slate-300"}`}>
-            <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-all ${data.notify ? "left-6" : "left-1"}`} />
-          </span>
-        )}
-      </button>
 
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-bold text-brand">Tarix</h2>
@@ -299,7 +437,9 @@ function Cabinet({ data, initData, onNotifyChange }: { data: Data; initData: str
         </div>
       </div>
 
-      {groups.length === 0 && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-ink-faint">Amallar yo'q</p>}
+      {groups.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-ink-faint">Amallar yo'q</p>
+      )}
       <div className="space-y-4">
         {groups.map(([day, items]) => (
           <div key={day}>
@@ -343,20 +483,113 @@ function Cabinet({ data, initData, onNotifyChange }: { data: Data; initData: str
         ))}
       </div>
       {data.txns.length >= 300 && <p className="mt-3 text-center text-xs text-ink-faint">Oxirgi 300 ta amal ko'rsatildi</p>}
-
-      <footer className="mt-8 rounded-2xl border border-line bg-white p-4 text-center">
-        <BrandMark className="mx-auto mb-2 size-10" />
-        <p className="text-sm text-ink-soft">Hisob bo'yicha savol bo'lsa, do'konga murojaat qiling.</p>
-        {data.shop.phone && (
-          <a
-            href={`tel:${data.shop.phone.replace(/\s/g, "")}`}
-            className="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-50 px-4 font-semibold text-brand"
-          >
-            <Phone size={17} /> {data.shop.phone}
-          </a>
-        )}
-      </footer>
     </main>
+  );
+}
+
+// ---------- Aksiyalar (keyinroq to'ldiriladi) ----------
+function PromoTab() {
+  return (
+    <main className="px-4 pt-4">
+      <h1 className="mb-3 text-xl font-extrabold text-brand">Aksiyalar</h1>
+      <div className="overflow-hidden rounded-3xl border border-line bg-white">
+        <div className="grid h-40 place-items-center bg-accent-50">
+          <div className="flex items-end gap-3">
+            <span className="grid size-16 place-items-center rounded-2xl bg-white text-accent-600 shadow-sm">
+              <Tag size={30} />
+            </span>
+            <span className="grid size-12 place-items-center rounded-2xl bg-white text-debt-600 shadow-sm">
+              <Gift size={24} />
+            </span>
+            <span className="grid size-14 place-items-center rounded-2xl bg-white text-brand shadow-sm">
+              <ShoppingBag size={26} />
+            </span>
+          </div>
+        </div>
+        <div className="p-5 text-center">
+          <h2 className="mb-1 text-lg font-extrabold text-brand">Tez kunda</h2>
+          <p className="text-sm text-ink-soft">
+            Chegirmalar, haftalik aksiyalar va bot mijozlari uchun maxsus takliflar shu yerda chiqadi. Yangi aksiya bo'lsa, Telegramga xabar keladi.
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+// ---------- Profil va do'kon ----------
+function ProfileTab({ data }: { data: Data }) {
+  const fullName = [data.user.firstName, data.user.lastName].filter(Boolean).join(" ");
+  const display = fullName || data.accounts[0].name;
+  return (
+    <main className="px-4 pt-4">
+      <h1 className="mb-3 text-xl font-extrabold text-brand">Profil</h1>
+
+      <section className="mb-4 rounded-2xl border border-line bg-white p-4">
+        <div className="flex items-center gap-3">
+          <span className="grid size-12 place-items-center rounded-full bg-brand text-lg font-extrabold text-white">
+            {display.slice(0, 1).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <div className="truncate font-bold">{display}</div>
+            {data.user.username && <div className="truncate text-xs text-ink-faint">@{data.user.username}</div>}
+          </div>
+        </div>
+        <div className="mt-4 divide-y divide-line border-t border-line">
+          {data.accounts.map((a) => (
+            <div key={a.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+              <div className="min-w-0">
+                <div className="truncate font-semibold">{a.name}</div>
+                <div className="text-xs text-ink-faint">Mijoz raqami: {memberNumber(a.id)}</div>
+              </div>
+              <span className="shrink-0 text-xs text-ink-soft">{a.phone ?? ""}</span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-800">
+          Nasiya va to'lov haqidagi xabarlar shu Telegram hisobingizga keladi.
+        </p>
+      </section>
+
+      <h2 className="mb-2 font-bold text-brand">Do'kon</h2>
+      <section className="overflow-hidden rounded-2xl border border-line bg-white">
+        <ZebraStripes className="h-1.5" />
+        <div className="p-4">
+          <div className="mb-3 flex items-center gap-3">
+            <BrandMark className="size-11" />
+            <div>
+              <div className="font-extrabold text-brand">{data.shop.name}</div>
+              <div className="text-xs text-ink-soft">Mahallangizdagi do'kon</div>
+            </div>
+          </div>
+          <div className="space-y-2 text-sm">
+            {data.shop.address && <InfoRow icon={<MapPin size={16} />} text={data.shop.address} />}
+            {data.shop.hours && <InfoRow icon={<Clock size={16} />} text={data.shop.hours} />}
+            {data.shop.phone && <InfoRow icon={<Phone size={16} />} text={data.shop.phone} />}
+            {!data.shop.address && !data.shop.hours && !data.shop.phone && (
+              <p className="text-xs text-ink-faint">Manzil va ish vaqti tez orada qo'shiladi.</p>
+            )}
+          </div>
+          {data.shop.phone && (
+            <a
+              href={`tel:${data.shop.phone.replace(/\s/g, "")}`}
+              className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand font-semibold text-white"
+            >
+              <Phone size={17} /> Qo'ng'iroq qilish
+            </a>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function InfoRow({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <div className="flex items-start gap-2.5 text-slate-700">
+      <span className="mt-0.5 text-brand">{icon}</span>
+      <span>{text}</span>
+    </div>
   );
 }
 
@@ -375,15 +608,13 @@ function Notice({ icon, title, children }: { icon: React.ReactNode; title: strin
 function Skeleton() {
   return (
     <div aria-busy="true" className="animate-pulse px-4 pt-4">
-      <div className="mb-3 h-4 w-40 rounded bg-slate-200/70" />
-      <div className="mb-3 h-36 rounded-[1.5rem] bg-brand/15" />
-      <div className="mb-3 grid grid-cols-2 gap-3">
-        <div className="h-16 rounded-2xl bg-slate-200/60" />
-        <div className="h-16 rounded-2xl bg-slate-200/60" />
-      </div>
-      <div className="space-y-2">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="h-14 rounded-2xl bg-white ring-1 ring-line" />
+      <div className="mb-2 h-6 w-48 rounded bg-slate-200/70" />
+      <div className="mb-4 h-4 w-40 rounded bg-slate-200/50" />
+      <div className="mb-4 h-44 rounded-[1.5rem] bg-brand/15" />
+      <div className="mb-5 h-16 rounded-2xl bg-white ring-1 ring-line" />
+      <div className="grid grid-cols-3 gap-2.5">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="h-24 rounded-2xl bg-white ring-1 ring-line" />
         ))}
       </div>
     </div>

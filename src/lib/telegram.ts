@@ -71,7 +71,6 @@ export async function setupBot(appUrl: string): Promise<{ ok: boolean; steps: st
       { command: "kabinet", description: "Shaxsiy kabinet" },
       { command: "qarz", description: "Qarzim qancha" },
       { command: "tarix", description: "Oxirgi amallar" },
-      { command: "xabarnoma", description: "Xabarnomani yoqish/o'chirish" },
     ],
   });
   await step("Nomi", "setMyName", { name: shop });
