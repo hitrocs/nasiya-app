@@ -5,7 +5,8 @@ import { db } from "@/lib/supabase";
 import { ReportSettings } from "@/components/report-settings";
 import { configStatus, env } from "@/lib/env";
 import { fmtDateTime } from "@/lib/format";
-import { getDefaultCreditLimit, getRecentNotifications, listUsers } from "@/lib/queries";
+import { getDefaultCreditLimit, getRecentNotifications, listSellers, listUsers } from "@/lib/queries";
+import { SellersPanel } from "@/components/sellers-panel";
 import { UsersPanel } from "@/components/users-client";
 import { SettingsActions } from "@/components/settings-client";
 import { Card, Empty } from "@/components/ui";
@@ -32,10 +33,11 @@ const STATUS_LABEL: Record<string, string> = { sent: "yuborildi", failed: "xato"
 export default async function SettingsPage() {
   const me = await requireUser("admin");
   const cfg = configStatus();
-  const [users, defaultLimit, meRow] = await Promise.all([
+  const [users, defaultLimit, meRow, sellers] = await Promise.all([
     listUsers(),
     getDefaultCreditLimit().catch(() => null),
     db().from("app_users").select("tg_chat_id").eq("id", me.id).maybeSingle(),
+    listSellers(false),
   ]);
   const reportLinked = meRow.data?.tg_chat_id != null;
   let logs: Awaited<ReturnType<typeof getRecentNotifications>> = [];
@@ -51,6 +53,7 @@ export default async function SettingsPage() {
     <div>
       <h1 className="mb-4 text-2xl font-extrabold tracking-tight text-brand">Sozlamalar</h1>
 
+      <SellersPanel sellers={sellers} />
       <UsersPanel users={users} />
       <ReportSettings linked={reportLinked} defaultLimit={defaultLimit} />
       <Link href="/qr" className="mb-3 flex items-center gap-3 rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-sm active:bg-slate-50">

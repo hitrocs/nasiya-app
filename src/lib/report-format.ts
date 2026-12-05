@@ -47,7 +47,7 @@ export function formatDailyReport(d: DailyReportData): string {
 
   if (d.staff.length) {
     L.push("");
-    L.push("👥 <b>Xodimlar</b>");
+    L.push("👥 <b>Kim berdi / qabul qildi</b>");
     for (const s of d.staff) {
       const parts = [];
       if (s.debtCnt) parts.push(`${s.debtCnt} nasiya (${fmt(s.debtSum)})`);

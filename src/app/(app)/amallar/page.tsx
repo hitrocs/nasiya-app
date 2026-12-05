@@ -76,7 +76,7 @@ export default async function TxnListPage({ searchParams }: { searchParams: Prom
                     <div className="truncate text-xs text-slate-400">
                       {fmtTime(t.date)}
                       {t.note ? ` · ${t.note}` : ""}
-                      {t.created_by ? ` · ${t.created_by}` : ""}
+                      {t.seller_name ? ` · ${t.seller_name}` : t.created_by ? ` · ${t.created_by}` : ""}
                     </div>
                   </div>
                   <div className={`tabular shrink-0 font-bold ${isDebt ? "text-debt-600" : "text-brand-600"}`}>

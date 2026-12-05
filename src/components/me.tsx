@@ -9,9 +9,27 @@ export interface Me {
 }
 
 const Ctx = createContext<Me | null>(null);
+const SellersCtx = createContext<{ id: string; name: string }[]>([]);
 
-export function MeProvider({ me, children }: { me: Me; children: React.ReactNode }) {
-  return <Ctx.Provider value={me}>{children}</Ctx.Provider>;
+export function MeProvider({
+  me,
+  sellers = [],
+  children,
+}: {
+  me: Me;
+  sellers?: { id: string; name: string }[];
+  children: React.ReactNode;
+}) {
+  return (
+    <Ctx.Provider value={me}>
+      <SellersCtx.Provider value={sellers}>{children}</SellersCtx.Provider>
+    </Ctx.Provider>
+  );
+}
+
+// Faol sotuvchilar (nasiya/to'lovni kim berganini tanlash uchun)
+export function useSellers() {
+  return useContext(SellersCtx);
 }
 
 export function useMe(): Me {

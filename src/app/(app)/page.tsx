@@ -114,6 +114,7 @@ function RecentList({ recent }: { recent: Recent }) {
                 <div className="truncate text-xs text-slate-400">
                   {fmtDate(t.date)} {fmtTime(t.date)}
                   {t.note ? ` · ${t.note}` : ""}
+                  {t.seller_name ? ` · ${t.seller_name}` : ""}
                 </div>
               </div>
             </div>

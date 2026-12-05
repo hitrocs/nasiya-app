@@ -32,6 +32,7 @@ export interface CustomerTxn {
   created_by?: string | null;
   created_at?: string | null;
   over_limit?: boolean;
+  seller_name?: string | null;
 }
 
 export interface CashEntry {
@@ -55,3 +56,9 @@ export type ActionResult<T = object> =
   | ({ ok: true; message: string; notify?: NotifyOutcome } & T)
   | { ok: false; error: string }
   | { ok: false; needsOverpayChoice: true; debt: number; surplus: number; amount: number };
+
+export interface Seller {
+  id: string;
+  name: string;
+  active: boolean;
+}

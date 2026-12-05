@@ -6,6 +6,7 @@ import { searchCustomersAction } from "@/app/actions/customers";
 import { saveCustomerTxn, type SaveTxnResult } from "@/app/actions/txns";
 import { Button, Field, AmountInput, Modal, PhoneInput, inputCls } from "@/components/ui";
 import { useToast } from "@/components/toast";
+import { useSellers } from "@/components/me";
 import { fmt, isValidPhone, parseAmount } from "@/lib/format";
 import { newId } from "@/lib/id";
 import type { CustomerLite } from "@/lib/types";
@@ -54,6 +55,10 @@ export function TxnDialog({
   const [phoneError, setPhoneError] = useState("");
   const [overpay, setOverpay] = useState<{ debt: number; surplus: number; amount: number } | null>(null);
   const [sms, setSms] = useState(true);
+  const sellers = useSellers();
+  const [sellerId, setSellerId] = useState("");
+  const [sellerError, setSellerError] = useState("");
+  const sellerRef = useRef<HTMLDivElement>(null);
   const [limitWarn, setLimitWarn] = useState<{ limit: number; currentDebt: number; debtAfter: number } | null>(null);
 
   const txnId = useRef(newId());
@@ -100,6 +105,11 @@ export function TxnDialog({
       return;
     }
     if (!amt) return setError("Summani kiriting");
+    if (sellers.length && !sellers.some((s) => s.id === sellerId)) {
+      setSellerError("Kim tomonidan berilayotganini tanlang");
+      sellerRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
 
     setBusy(true);
     let res: SaveTxnResult;
@@ -110,6 +120,7 @@ export function TxnDialog({
         amount: amt,
         note: note.trim(),
         sms,
+        sellerId: sellerId || undefined,
         overpay: overpayChoice,
         limitOk,
         customerId: picked?.id,
@@ -139,7 +150,8 @@ export function TxnDialog({
       setOverpay({ debt: res.debt, surplus: res.surplus, amount: res.amount });
       return;
     }
-    if (res.field === "phone") setPhoneError(res.error);
+    if (res.field === "seller") setSellerError(res.error);
+    else if (res.field === "phone") setPhoneError(res.error);
     else setError(res.error);
     toast(res.error, "error");
   }
@@ -321,6 +333,50 @@ export function TxnDialog({
             <p className="mb-2 text-xs text-accent-800">Davom etish uchun telefon raqamini kiriting. U mijoz kartasiga saqlanadi.</p>
             <PhoneInput value={fixPhone} onChange={setFixPhone} />
             {phoneError && <p className="mt-1 text-xs font-medium text-debt-600">{phoneError}</p>}
+          </div>
+        )}
+
+        {sellers.length > 0 && (
+          <div ref={sellerRef} className="mb-4">
+            <span className="mb-1.5 block text-sm font-medium text-slate-600">
+              {isDebt ? "Kim tomonidan berilyapti?" : "Kim qabul qilyapti?"}
+            </span>
+            {sellers.length <= 6 ? (
+              <div className="grid grid-cols-2 gap-2">
+                {sellers.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setSellerId(s.id);
+                      setSellerError("");
+                    }}
+                    className={`min-h-11 truncate rounded-xl border px-3 text-sm font-semibold transition ${
+                      sellerId === s.id ? "border-brand bg-brand text-white shadow-sm" : "border-slate-200 bg-white text-slate-700 active:bg-slate-50"
+                    }`}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <select
+                className={inputCls}
+                value={sellerId}
+                onChange={(e) => {
+                  setSellerId(e.target.value);
+                  setSellerError("");
+                }}
+              >
+                <option value="">Tanlang…</option>
+                {sellers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {sellerError && <span className="mt-1 block text-xs font-medium text-debt-600">{sellerError}</span>}
           </div>
         )}
 

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { assertUser } from "@/lib/auth";
 import { db, dbError } from "@/lib/supabase";
 import { formatPhone, isValidPhone, parseAmount } from "@/lib/format";
-import { getCustomer, getDefaultCreditLimit } from "@/lib/queries";
+import { getCustomer, getDefaultCreditLimit, listSellers } from "@/lib/queries";
 import { effectiveLimit, exceedsLimit } from "@/lib/debt";
 import { notifyCustomer, outcomeText } from "@/lib/notify";
 import type { NotifyOutcome } from "@/lib/types";
@@ -16,6 +16,7 @@ const schema = z
     type: z.enum(["debt", "pay"]),
     amount: z.number().int().positive().max(1_000_000_000_000),
     note: z.string().trim().max(200).optional(),
+    sellerId: z.string().uuid().optional(), // kim berdi (sotuvchi)
     sms: z.boolean().optional(), // SMS yuborilsinmi (standart: ha). Telegram doim yuboriladi
     overpay: z.enum(["surplus", "cap"]).optional(),
     limitOk: z.boolean().optional(), // limitdan oshishini sotuvchi tasdiqladi
@@ -29,7 +30,7 @@ export type TxnInput = z.input<typeof schema>;
 
 export type SaveTxnResult =
   | { ok: true; message: string; notify?: NotifyOutcome; customerId: string }
-  | { ok: false; error: string; field?: "phone" | "name" | "amount" }
+  | { ok: false; error: string; field?: "phone" | "name" | "amount" | "seller" }
   | { ok: false; needsOverpayChoice: true; debt: number; surplus: number; amount: number }
   | { ok: false; needsLimitConfirm: true; limit: number; currentDebt: number; debtAfter: number };
 
@@ -39,6 +40,14 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const v = p.data;
   if (!parseAmount(v.amount)) return { ok: false, error: "Summa noto'g'ri", field: "amount" };
+
+  // 0) Kim berdi: sotuvchilar ro'yxati bo'lsa, tanlash majburiy
+  let seller: { id: string; name: string } | null = null;
+  const sellers = await listSellers();
+  if (sellers.length) {
+    seller = sellers.find((s) => s.id === v.sellerId) ?? null;
+    if (!seller) return { ok: false, error: "Kim tomonidan berilayotganini tanlang", field: "seller" };
+  }
 
   // 1) Mijozni aniqlaymiz (yoki yangisini yaratamiz). Telefon raqami majburiy.
   let customerId = v.customerId;
@@ -109,7 +118,7 @@ export async function saveCustomerTxn(input: TxnInput): Promise<SaveTxnResult> {
   const { data: ins, error: insErr } = await db()
     .from("customer_txns")
     .upsert(
-      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit },
+      { id: v.txnId, customer_id: customer.id, type: v.type, amount, note: v.note ?? "", date, deleted: false, created_by: user.login, created_at: date, over_limit: overLimit, seller_id: seller?.id ?? null, seller_name: seller?.name ?? null },
       { onConflict: "id", ignoreDuplicates: true },
     )
     .select("id");

@@ -7,6 +7,7 @@ import type {
   CustomerLite,
   CustomerRow,
   CustomerTxn,
+  Seller,
 } from "@/lib/types";
 
 const num = (v: unknown) => Number(v) || 0;
@@ -57,7 +58,7 @@ export async function getLedgerStats(from: Date, to: Date) {
 export async function getRecentCustomerTxns(from: Date, to: Date, limit = 30, type?: "debt" | "pay") {
   let q = db()
     .from("customer_txns")
-    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at,over_limit")
+    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at,over_limit,seller_name")
     .not("deleted", "is", true)
     .gte("date", from.toISOString())
     .lt("date", to.toISOString());
@@ -100,7 +101,7 @@ export async function getCustomer(id: string): Promise<CustomerRow | null> {
 export async function getCustomerTxns(customerId: string): Promise<CustomerTxn[]> {
   const { data, error } = await db()
     .from("customer_txns")
-    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at")
+    .select("id,customer_id,type,amount,note,date,deleted,created_by,created_at,seller_name")
     .eq("customer_id", customerId)
     .order("date", { ascending: false })
     .limit(500);
@@ -286,4 +287,13 @@ export async function countPhonesAddedSince(since: Date): Promise<number> {
     .gte("phone_updated_at", since.toISOString());
   if (error) throw dbError(error);
   return count ?? 0;
+}
+
+// ---------- Sotuvchilar ----------
+export async function listSellers(activeOnly = true): Promise<Seller[]> {
+  let q = db().from("sellers").select("id,name,active").order("sort", { ascending: true }).order("name", { ascending: true });
+  if (activeOnly) q = q.eq("active", true);
+  const { data, error } = await q;
+  if (error) throw dbError(error);
+  return (data ?? []) as Seller[];
 }

@@ -148,7 +148,7 @@ export function TxnHistory({ txns }: { txns: CustomerTxn[] }) {
               <div className="truncate text-xs text-slate-400">
                 {fmtDate(t.date)} {fmtTime(t.date)}
                 {t.note ? ` · ${t.note}` : ""}
-                {me.role === "admin" && t.created_by ? ` · ${t.created_by}` : ""}
+                {t.seller_name ? ` · ${t.seller_name}` : me.role === "admin" && t.created_by ? ` · ${t.created_by}` : ""}
               </div>
             </div>
             <div className="flex items-center gap-1">
