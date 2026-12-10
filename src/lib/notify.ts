@@ -5,11 +5,12 @@ import { dayStart, toE164 } from "@/lib/format";
 import { buildSmsText, buildTelegramText, type MessageInput } from "@/lib/messages";
 import { cabinetInlineButton, tgSend } from "@/lib/telegram";
 import { sendSms } from "@/lib/sms";
+import { customerBotSmsLink } from "@/lib/customer-link";
 import { countSmsSentToday } from "@/lib/queries";
 import type { NotifyOutcome } from "@/lib/types";
 
 export interface NotifyInput {
-  customer: { id: string; name: string; phone: string | null; tg_chat_id: number | null };
+  customer: { id: string; name: string; phone: string | null; tg_chat_id: number | null; code?: number | null };
   txnId: string;
   type: "debt" | "pay";
   amount: number;
@@ -75,7 +76,8 @@ export async function notifyCustomer(i: NotifyInput, opts: { sms?: boolean } = {
     return { channel: "none", status: "skipped", detail: "Mijozda to'g'ri telefon raqami yo'q" };
   }
 
-  const body = buildSmsText(msgInput(i), env.shopName());
+  // Telegramga ulanmagan mijozga SMS ichida shaxsiy bot havolasi: bossa, tasdiqsiz ulanadi va keyingi xabarlar bepul Telegramga keladi
+  const body = buildSmsText(msgInput(i), env.shopName(), customerBotSmsLink(i.customer.code));
   if (!configStatus().sms) {
     await logNotification({ customer_id: i.customer.id, txn_id: i.txnId, channel: "sms", to_address: phone, body, status: "skipped", error: "SMS (Moizvonki) sozlanmagan" });
     return { channel: "sms", status: "skipped", detail: "SMS (Moizvonki) sozlanmagan" };

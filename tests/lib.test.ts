@@ -111,6 +111,17 @@ test("SMS matni: buyurtmachi bergan shablon bo'yicha", () => {
   const long = buildSmsText({ ...base, type: "pay", amount: 12_500_000, balanceAfter: -125_450_000, note: "x".repeat(90) }, "BESHCHINOR");
   assert.ok(long.length <= 160, `uzun: ${long.length}`);
   assert.ok(!long.includes("Izoh"));
+
+  // Telegramga ulanmagan mijoz: oxirida shaxsiy bot havolasi
+  const link = "t.me/besh_chinorbot?start=c281125_ab12cd34";
+  const withLink = buildSmsText({ ...base, type: "debt", amount: 45000, balanceAfter: -185000, note: "non" }, "BESHCHINOR", link);
+  assert.equal(
+    withLink,
+    "Beshchinor do'konidan 45 000 so'mlik xarid nasiyaga yozildi.\nJami qarzingiz: 185 000 so'm\n\nIzoh: non\nSana: 05.12.2026 12:30\nTelegramda kuzating: " + link,
+  );
+  assert.ok(withLink.length <= 306);
+  const longLink = buildSmsText({ ...base, type: "pay", amount: 1, balanceAfter: -1, note: "x".repeat(200) }, "BESHCHINOR", link);
+  assert.ok(!longLink.includes("Izoh") && longLink.endsWith(link));
 });
 
 test("Telegram matni: SMS bilan bir xil mazmun, HTML qochirilgan", () => {
