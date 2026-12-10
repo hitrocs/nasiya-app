@@ -12,8 +12,6 @@ export interface MessageInput {
 }
 
 export const SMS_MAX = 160;
-// Havola qo'shilganda xabar baribir 2 qismli bo'ladi (bir qism 153 belgi): izoh shu ikki qismga sig'sa qo'shiladi
-export const SMS_MAX_2 = 306;
 
 export const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -78,8 +76,7 @@ function parts(i: MessageInput, shop: string): Parts {
 const money = (n: number) => `${fmt(n)} so'm`;
 const when = (iso: string) => `${fmtDate(iso)} ${fmtTime(iso)}`;
 
-// botLink: Telegramga ulanmagan mijozga shaxsiy bot havolasi (bosilsa tasdiqsiz ulanadi)
-export function buildSmsText(i: MessageInput, shop: string, botLink?: string | null): string {
+export function buildSmsText(i: MessageInput, shop: string): string {
   const p = parts(i, shop);
   const fill = (t: string) => t.replace("{A}", money(i.amount)).replace("{B}", money(Math.abs(i.balanceAfter)));
   const body = i.type === "debt" ? `${fill(p.action)}\n${fill(p.status)}` : `${p.head}\n${fill(p.action)} ${fill(p.status)}`;
@@ -87,12 +84,9 @@ export function buildSmsText(i: MessageInput, shop: string, botLink?: string | n
   const base = smsSafe(body);
   const note = i.note ? smsSafe(i.note) : "";
 
-  const link = botLink ? `\nTelegramda kuzating: ${botLink}` : "";
-  const max = botLink ? SMS_MAX_2 : SMS_MAX;
-
-  const withNote = `${base}\n\nIzoh: ${note}\n${date}${link}`;
-  // Izoh sig'sa qo'shiladi, sig'masa butunlay tushib qoladi: SMS qismlari ko'paymasin
-  return note && withNote.length <= max ? withNote : `${base}\n\n${date}${link}`;
+  const withNote = `${base}\n\nIzoh: ${note}\n${date}`;
+  // Izoh sig'sa qo'shiladi, sig'masa butunlay tushib qoladi: SMS doim bitta bo'lib qolsin
+  return note && withNote.length <= SMS_MAX ? withNote : `${base}\n\n${date}`;
 }
 
 export function buildTelegramText(i: MessageInput, shop: string): string {
