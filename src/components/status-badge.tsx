@@ -10,7 +10,7 @@ export function StatusBadge({ status, days, size = "sm" }: { status: StatusKey; 
     <span
       title={m.hint || m.label}
       className={`inline-flex shrink-0 items-center gap-1 rounded-full font-bold ring-1 ring-inset ${m.badge} ${
-        size === "md" ? "px-2.5 py-1 text-xs" : "px-1.5 py-0.5 text-[10px]"
+        size === "md" ? "px-2.5 py-1 text-[13px]" : "px-2 py-0.5 text-[11px]"
       }`}
     >
       {showIcon && <Icon size={size === "md" ? 14 : 11} />}

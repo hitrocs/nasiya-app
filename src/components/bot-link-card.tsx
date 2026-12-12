@@ -48,29 +48,35 @@ export function BotLinkCard({
     }
   }
 
+  const bot = botName?.replace(/^@/, "");
   return (
-    <div className="mb-5 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-semibold">
-          <Send size={17} className="text-sky-600" /> Telegram bot
+    <section className="card p-4">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-50 text-sky-600">
+          <Send size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-semibold text-ink">Telegram bot</div>
+          <div className="text-[13px] text-ink-faint">{linked ? "Xabarlar botga boradi" : "Hali ulanmagan"}</div>
         </div>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${linked ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-500"}`}>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${linked ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-ink-soft"}`}>
           {linked ? "Ulangan ✓" : "Ulanmagan"}
         </span>
       </div>
-      <div className="mb-3 text-sm text-slate-600">
-        Mijoz ID: <b className="tabular text-slate-900">{formatCode(code)}</b>
+      <div className="mt-3 flex items-center justify-between rounded-[var(--radius-control)] bg-slate-50 px-3.5 py-2.5">
+        <span className="text-[13px] text-ink-soft">Mijoz ID</span>
+        <b className="tabular text-[17px] tracking-wide text-ink">{formatCode(code)}</b>
       </div>
-      {botName && (
-        <p className="-mt-2 mb-3 text-xs text-slate-500">
-          Mijoz Telegramda{" "}
-          <a href={`https://t.me/${botName.replace(/^@/, "")}`} target="_blank" rel="noreferrer" className="font-semibold text-sky-600">
-            @{botName.replace(/^@/, "")}
+      {bot && (
+        <p className="mt-2 text-[13px] text-ink-faint">
+          Mijoz{" "}
+          <a href={`https://t.me/${bot}`} target="_blank" rel="noreferrer" className="font-semibold text-sky-700 underline-offset-2 hover:underline">
+            @{bot}
           </a>{" "}
-          botiga kirib, shu ID raqamni yozsa ham ulanadi.
+          botiga kirib, shu ID'ni yozsa ham ulanadi.
         </p>
       )}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-2">
         <Button tone="ghost" className="min-h-11 px-2 text-sm" disabled={!qrSvg} onClick={() => setQr(true)}>
           <QrCode size={17} /> QR
         </Button>
@@ -85,7 +91,7 @@ export function BotLinkCard({
       {qr && qrSvg && (
         <Modal title="Botga ulanish" onClose={() => setQr(false)}>
           <p className="mb-3 text-center text-sm text-slate-600">Mijoz telefon kamerasi bilan skanerlasin</p>
-          <div className="mx-auto mb-3 w-64 rounded-2xl border-4 border-brand p-3" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+          <div className="mx-auto mb-3 w-64 rounded-[var(--radius-card)] border-4 border-brand p-3" dangerouslySetInnerHTML={{ __html: qrSvg }} />
           <p className="mb-4 text-center text-sm">
             Mijoz ID: <b className="tabular">{formatCode(code)}</b>
           </p>
@@ -94,6 +100,6 @@ export function BotLinkCard({
           </Button>
         </Modal>
       )}
-    </div>
+    </section>
   );
 }

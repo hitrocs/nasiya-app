@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { PhoneOff, Plus, Search, Send } from "lucide-react";
+import { PhoneOff, Plus, Search } from "lucide-react";
+import { CustomerAvatar, STATUS_TONE } from "@/components/avatar";
 import { CustomerFormDialog } from "@/components/customer-form-dialog";
 import { Empty, PageHeader, chipCls, inputCls } from "@/components/ui";
 import { isValidPhone, phoneDigits, signed } from "@/lib/format";
@@ -150,24 +151,9 @@ export function CustomersView({
   );
 }
 
-
 // Bir xil balandlikdagi mijoz qatori: avatar | ism (2 qatorgacha) + holat | summa (o'ng tomonda tekis)
-const TONE: Record<StatusKey, { avatar: string; text: string }> = {
-  ishonchli: { avatar: "bg-brand-50 text-brand-700", text: "text-brand-700" },
-  oddiy: { avatar: "bg-slate-100 text-slate-600", text: "text-slate-500" },
-  kechiktiradi: { avatar: "bg-accent-50 text-accent-800", text: "text-accent-800" },
-  xavfli: { avatar: "bg-debt-50 text-debt-700", text: "text-debt-700" },
-  nasiya_yoq: { avatar: "bg-debt-600 text-white", text: "text-debt-700" },
-  mashennik: { avatar: "bg-slate-900 text-white", text: "text-slate-900" },
-};
-
-function initials(name: string) {
-  const w = name.trim().split(/\s+/).filter(Boolean);
-  return ((w[0]?.[0] ?? "?") + (w[1]?.[0] ?? "")).toUpperCase();
-}
-
 function CustomerRowCard({ c, status, age, overLimit }: { c: CustomerRow; status: StatusKey; age: number | null; overLimit: boolean }) {
-  const tone = TONE[status];
+  const tone = STATUS_TONE[status];
   const hasPhone = isValidPhone(c.phone);
   const showDays = (status === "kechiktiradi" || status === "xavfli") && age != null;
   return (
@@ -175,14 +161,7 @@ function CustomerRowCard({ c, status, age, overLimit }: { c: CustomerRow; status
       href={`/customers/${c.id}`}
       className="card card-link flex h-[80px] items-center gap-3 px-3.5"
     >
-      <div className={`relative grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold ${tone.avatar}`}>
-        {initials(c.name)}
-        {c.tg_chat_id && (
-          <span className="absolute -bottom-0.5 -right-0.5 grid size-[18px] place-items-center rounded-full bg-sky-500 text-white ring-2 ring-white" title="Telegram ulangan">
-            <Send size={9} strokeWidth={2.6} />
-          </span>
-        )}
-      </div>
+      <CustomerAvatar name={c.name} status={status} tg={!!c.tg_chat_id} />
 
       <div className="min-w-0 flex-1">
         <div className="line-clamp-2 text-[15px] font-semibold leading-tight text-slate-900">{c.name}</div>
