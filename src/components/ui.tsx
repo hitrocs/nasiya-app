@@ -5,7 +5,7 @@ import { Loader2, X } from "lucide-react";
 import { fmt, formatPhone } from "@/lib/format";
 
 export const inputCls =
-  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-slate-900 placeholder:text-slate-400 shadow-sm outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:bg-slate-50 disabled:text-slate-400";
+  "w-full rounded-[var(--radius-control)] border border-slate-200 bg-white px-3.5 py-3 text-slate-900 placeholder:text-slate-400 shadow-sm outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:bg-slate-50 disabled:text-slate-400";
 
 type Tone = "primary" | "danger" | "ghost" | "indigo" | "soft";
 const TONES: Record<Tone, string> = {
@@ -29,7 +29,7 @@ export function Button({
       type="button"
       {...rest}
       disabled={disabled || loading}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${TONES[tone]} ${className}`}
+      className={`press inline-flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${TONES[tone]} ${className}`}
     >
       {loading && <Loader2 size={18} className="animate-spin" />}
       {children}
@@ -107,11 +107,12 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="anim-sheet flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-3xl"
+        className="anim-sheet flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[var(--radius-sheet)] bg-white shadow-2xl sm:max-w-md sm:rounded-[var(--radius-sheet)]"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <h3 className="text-lg font-bold text-slate-900">{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Yopish" className="-m-1.5 rounded-full p-2 text-slate-400 hover:bg-slate-100">
+        <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden />
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <h3 className="text-lg font-bold text-ink">{title}</h3>
+          <button type="button" onClick={onClose} aria-label="Yopish" className="press -mr-2 grid size-11 place-items-center rounded-full text-slate-400 hover:bg-slate-100">
             <X size={22} />
           </button>
         </div>
@@ -152,9 +153,38 @@ export function ConfirmDialog({
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-[1.25rem] border border-slate-200/70 bg-white p-4 shadow-sm ${className}`}>{children}</div>;
+  return <div className={`card p-4 ${className}`}>{children}</div>;
 }
 
+// Sahifa sarlavhasi: nom, ixtiyoriy izoh (soni, sana) va o'ngda amal
+export function PageHeader({ title, sub, action }: { title: string; sub?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-5 flex items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-brand">{title}</h1>
+        {sub && <div className="mt-0.5 text-sm text-ink-faint">{sub}</div>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+// Bo'lim sarlavhasi
+export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="mb-2.5 flex items-baseline justify-between gap-2 px-0.5">
+      <h2 className="text-[17px] font-bold text-ink">{children}</h2>
+      {aside && <span className="text-sm text-ink-faint">{aside}</span>}
+    </div>
+  );
+}
+
+// Filtr chipi (44px balandlik)
+export const chipCls = (on: boolean) =>
+  `press flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold ${
+    on ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25" : "border border-line bg-white text-ink-soft hover:bg-slate-50"
+  }`;
+
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-400">{children}</div>;
+  return <div className="rounded-[var(--radius-card)] border border-dashed border-slate-300 py-10 text-center text-sm text-ink-faint">{children}</div>;
 }

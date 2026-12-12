@@ -46,7 +46,7 @@
   --color-slate-100: #efebe2;
   --color-slate-200: #e5dfd2;
   --color-slate-300: #cfc8b8;
-  --color-slate-400: #979a8f;
+  --color-slate-400: #6f7368; /* oq va krem fonda ham o'qiladi (kontrast 4.5+) */
   --color-slate-500: #6b7068;
   --color-slate-600: #4d544d;
   --color-slate-700: #39413b;
@@ -57,8 +57,12 @@
   --color-line: #e8e2d5;
   --color-ink: #17201c;
   --color-ink-soft: #4d544d;
-  --color-ink-faint: #979a8f;
-  --radius-card: 1.25rem;
+  --color-ink-faint: #6b7068;
+
+  /* Burchaklar: faqat uch o'lcham */
+  --radius-control: 0.75rem; /* tugma, input, chip */
+  --radius-card: 1rem; /* karta, ro'yxat */
+  --radius-sheet: 1.5rem; /* pastdan ochiladigan oyna, asosiy karta */
 }
 
 :root {
@@ -130,4 +134,71 @@ textarea {
     transparent 65.625% 75%,
     #dc2d2a 75% 100%
   );
+}
+
+/* ---------- Dizayn tizimi: karta, bosilish, harakat ---------- */
+.card {
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 1px 2px rgb(23 32 28 / 0.04);
+}
+/* Bosiladigan karta: kompyuterda 2px ko'tariladi, bosganda biroz botadi */
+.card-link {
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card-link:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px -8px rgb(23 32 28 / 0.18);
+  }
+}
+.card-link:active {
+  transform: scale(0.99);
+  background-color: var(--color-slate-50);
+}
+/* Tugma: bosganda botadi */
+.press {
+  transition:
+    transform 0.12s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.press:active {
+  transform: scale(0.97);
+}
+/* Sahifa ochilganda bir marta yumshoq paydo bo'ladi */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.anim-page {
+  animation: page-in 0.22s ease-out both;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-page {
+    animation: none;
+  }
+  .card-link,
+  .press {
+    transition: none;
+  }
+  .card-link:hover,
+  .card-link:active,
+  .press:active {
+    transform: none;
+  }
 }

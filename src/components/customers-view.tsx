@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { PhoneOff, Plus, Search, Send } from "lucide-react";
 import { CustomerFormDialog } from "@/components/customer-form-dialog";
-import { Empty, inputCls } from "@/components/ui";
+import { Empty, PageHeader, chipCls, inputCls } from "@/components/ui";
 import { isValidPhone, phoneDigits, signed } from "@/lib/format";
 import { OVERDUE_DAYS, debtAgeDays, effectiveLimit } from "@/lib/debt";
 import { STATUS, customerStatus, type StatusKey } from "@/lib/status";
@@ -73,64 +73,62 @@ export function CustomersView({
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold tracking-tight text-brand">
-          Mijozlar <span className="text-base font-normal text-slate-400">({customers.length} ta)</span>
-        </h1>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm shadow-brand-600/25 active:bg-brand-700"
-        >
-          <Plus size={18} /> Yangi
-        </button>
-      </div>
+      <PageHeader
+        title="Mijozlar"
+        sub={`${customers.length} ta mijoz`}
+        action={
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="press flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] bg-brand-600 px-4 text-[15px] font-semibold text-white shadow-sm shadow-brand-600/25 hover:bg-brand-700"
+          >
+            <Plus size={18} /> Yangi mijoz
+          </button>
+        }
+      />
 
       {noPhone > 0 && (
         <button
           type="button"
           onClick={() => setSort("nophone")}
-          className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-accent-200 bg-accent-50 px-4 py-3 text-left text-sm text-accent-900"
+          className="press mb-3 flex w-full items-center gap-3 rounded-[var(--radius-card)] border border-accent-200 bg-accent-50 px-4 py-3 text-left text-sm text-accent-900"
         >
-          <PhoneOff size={18} className="shrink-0" />
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-accent-700">
+            <PhoneOff size={17} />
+          </span>
           <span>
             <b>{noPhone} ta</b> mijozda telefon raqami yo'q
-            {noPhoneDebtors > 0 && <> (shulardan <b>{noPhoneDebtors} tasi qarzdor</b>)</>}. Ularga xabar bormaydi.
+            {noPhoneDebtors > 0 && <>, {noPhoneDebtors} tasi qarzdor</>}. Ularga xabar bormaydi.
           </span>
         </button>
       )}
 
-      <div className="relative mb-3">
-        <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input className={inputCls + " pl-10"} placeholder="Qidirish (ism yoki raqam)" value={q} onChange={(e) => setQ(e.target.value)} />
+      {/* Telefonda qidiruv va filtrlar tepada yopishib turadi */}
+      <div className="sticky top-[52px] z-20 -mx-4 mb-2 bg-canvas/95 px-4 pb-2 pt-1 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
+        <div className="relative mb-2.5">
+          <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input className={inputCls + " pl-10"} placeholder="Ism, telefon yoki ID" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
+          {FILTERS.map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setSort(k)} className={chipCls(sort === k)} aria-pressed={sort === k}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
-        {FILTERS.map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setSort(k)}
-            className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium ${
-              sort === k ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25" : "border border-slate-200 bg-white text-slate-600"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className="mb-2 text-sm text-slate-500">
-        Ko'rsatilyapti: <b>{list.length} ta</b>
+      <div className="mb-2.5 px-0.5 text-[13px] text-ink-faint">
+        {list.length} ta ko'rsatilyapti
         {sort === "overdue" && list.length > 0 && (
           <>
             {" "}
-            · jami <b className="text-debt-600">{signed(-overdueSum)}</b> so'm
+            · jami <b className="text-debt-700">{signed(-overdueSum)}</b> so'm
           </>
         )}
       </div>
 
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-3">
         {list.slice(0, 300).map((c) => (
           <CustomerRowCard
             key={c.id}
@@ -175,7 +173,7 @@ function CustomerRowCard({ c, status, age, overLimit }: { c: CustomerRow; status
   return (
     <Link
       href={`/customers/${c.id}`}
-      className="flex h-[80px] items-center gap-3 rounded-2xl border border-slate-200/70 bg-white px-3.5 shadow-sm transition active:bg-slate-50"
+      className="card card-link flex h-[80px] items-center gap-3 px-3.5"
     >
       <div className={`relative grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold ${tone.avatar}`}>
         {initials(c.name)}
@@ -188,7 +186,7 @@ function CustomerRowCard({ c, status, age, overLimit }: { c: CustomerRow; status
 
       <div className="min-w-0 flex-1">
         <div className="line-clamp-2 text-[15px] font-semibold leading-tight text-slate-900">{c.name}</div>
-        <div className="mt-1 flex items-center gap-1.5 truncate text-xs">
+        <div className="mt-1 flex items-center gap-1.5 truncate text-[13px]">
           {status !== "oddiy" && (
             <span className={`flex shrink-0 items-center gap-1 font-semibold ${tone.text}`}>
               <span className="size-1.5 rounded-full bg-current" />
@@ -211,12 +209,12 @@ function CustomerRowCard({ c, status, age, overLimit }: { c: CustomerRow; status
       <div className="flex w-[6.5rem] shrink-0 flex-col items-end justify-center">
         <span
           className={`tabular text-base font-extrabold leading-tight ${
-            c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-300"
+            c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-400"
           }`}
         >
           {c.balance === 0 ? "0" : signed(c.balance)}
         </span>
-        <span className="mt-0.5 text-[11px] leading-none">
+        <span className="mt-1 text-xs leading-none">
           {overLimit ? (
             <span className="rounded-full bg-debt-600 px-1.5 py-0.5 font-bold text-white">limit oshgan</span>
           ) : (

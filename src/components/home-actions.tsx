@@ -8,7 +8,8 @@ import { ymd } from "@/lib/kassa";
 
 export function HomeActions() {
   const [open, setOpen] = useState<"debt" | "pay" | "out" | null>(null);
-  const btn = "flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl text-sm font-semibold shadow-md";
+  const btn =
+    "press flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-[var(--radius-card)] text-[15px] font-bold shadow-md lg:flex-row lg:gap-2";
   return (
     <>
       <div className="mb-5 grid grid-cols-3 gap-2.5">

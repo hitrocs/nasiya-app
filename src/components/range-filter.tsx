@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays, Loader2 } from "lucide-react";
-import { Button, Field, Modal, inputCls } from "@/components/ui";
+import { Button, Field, Modal, chipCls, inputCls } from "@/components/ui";
 import type { RangeKey } from "@/lib/format";
 
 export const DEFAULT_CHIPS: [RangeKey, string][] = [
@@ -52,14 +52,11 @@ export function RangeFilter({
     start(() => router.push(s ? `${path}?${s}` : path, { scroll: false }));
   }
 
-  const chip = (on: boolean) =>
-    `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
-      on ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25" : "border border-slate-200 bg-white text-slate-600 active:bg-slate-50"
-    }`;
+  const chip = chipCls;
 
   return (
-    <div className="mb-3">
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+    <div className="mb-4">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
         {chips.map(([k, l]) => (
           <button key={k} type="button" onClick={() => go(k)} className={chip(active === k)} aria-pressed={active === k}>
             {pending && target === k && <Loader2 size={14} className="animate-spin" />}
