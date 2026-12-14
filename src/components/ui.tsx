@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, type ButtonHTMLAttributes, type ReactNode, type InputHTMLAttributes } from "react";
 import { Loader2, X } from "lucide-react";
 import { fmt, formatPhone } from "@/lib/format";
@@ -97,7 +98,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     };
   }, [onClose]);
 
-  return (
+  // Oyna doim <body> ichiga chiziladi: sahifadagi animatsiya yoki pastki menyu uni yopib qo'ymasin
+  const node = (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 backdrop-blur-[2px] sm:items-center sm:p-4"
       // Faqat fonga bosilganda yopiladi (ichki bosishlar yopmaydi)
@@ -116,10 +118,11 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
             <X size={22} />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 pb-6 pt-5">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-5">{children}</div>
       </div>
     </div>
   );
+  return typeof document === "undefined" ? node : createPortal(node, document.body);
 }
 
 export function ConfirmDialog({
