@@ -51,7 +51,7 @@ export async function parseVoiceEntry(form: FormData): Promise<VoiceResult> {
 
   const type = (file as Blob & { type?: string }).type || "";
   const ext = type.includes("mp4") || type.includes("m4a") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
-  const tr = await transcribe(file, `ovoz.${ext}`);
+  const tr = await transcribe(file, ext);
   if (!tr.ok) return tr;
 
   const p = parseUtterance(tr.text);
