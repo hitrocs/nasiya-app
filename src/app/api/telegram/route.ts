@@ -3,14 +3,15 @@ import { env } from "@/lib/env";
 import { fmt, fmtDate, fmtTime, phoneDigits } from "@/lib/format";
 import { customersByChat, customersByPhone, getCustomerByCode } from "@/lib/queries";
 import { parseCustomerStartParam } from "@/lib/customer-link";
-import { cabinetInlineButton, cabinetUrl, esc, tgSend } from "@/lib/telegram";
+import { cabinetInlineButton, cabinetUrl, esc, setAdminCommands, tgSend } from "@/lib/telegram";
 import { parseAdminLinkCode } from "@/lib/report";
 import type { CustomerRow } from "@/lib/types";
-import { adminByChat, handleAdminMessage, handleCallback, type TgCallback, type TgVoice } from "@/lib/tg-admin";
+import { adminByChat, handleAdminCommand, handleAdminMessage, handleCallback, type TgCallback, type TgVoice } from "@/lib/tg-admin";
 
 export const dynamic = "force-dynamic";
 
 interface TgMessage {
+  message_id?: number;
   chat: { id: number; type: string };
   from?: { id: number; first_name?: string };
   text?: string;
@@ -170,6 +171,7 @@ async function handle(msg: TgMessage) {
       .eq("active", true)
       .select("name");
     if (!data?.length) return tgSend(chatId, "Admin hisobi topilmadi.");
+    await setAdminCommands(chatId); // admin menyusi: /bugun, /qarz, /oxirgi, /yordam
     return tgSend(
       chatId,
       `✅ <b>${esc(String(data[0].name || "Admin"))}</b>, kunlik hisobot shu chatga keladi: kun yopilganda (yopilmasa soat 23:30 da).\n\n🎙 Endi shu yerga ovozli xabar yoki matn yuborib nasiya va to'lov yozishingiz mumkin. Masalan: «Ismoil ishchiga o'ttiz ming so'm yoz, non oldi».`,
@@ -177,10 +179,14 @@ async function handle(msg: TgMessage) {
     );
   }
 
-  // Admin: ovozli yoki oddiy xabar bilan nasiya/to'lov (buyruqlar pastdagi oddiy yo'ldan ketadi)
-  if (msg.voice || msg.audio || (text && !text.startsWith("/"))) {
+  // Admin: buyruqlar (/bugun, /qarz ...) va ovozli yoki oddiy xabar bilan nasiya/to'lov
+  if (msg.voice || msg.audio || text) {
     const admin = await adminByChat(chatId);
-    if (admin && (await handleAdminMessage(chatId, admin, msg))) return;
+    if (admin) {
+      if (text.startsWith("/")) {
+        if (await handleAdminCommand(chatId, admin, text)) return;
+      } else if (await handleAdminMessage(chatId, admin, msg)) return;
+    }
   }
 
   // Do'kon bergan havola: /start c<ID>_<imzo>

@@ -1,9 +1,9 @@
 import "server-only";
 import { db } from "@/lib/supabase";
 import { configStatus, env } from "@/lib/env";
-import { dayStart, toE164 } from "@/lib/format";
+import { dayStart, fmt, fmtDate, fmtTime, toE164 } from "@/lib/format";
 import { buildSmsText, buildTelegramText, type MessageInput } from "@/lib/messages";
-import { cabinetInlineButton, tgSend } from "@/lib/telegram";
+import { cabinetInlineButton, esc, tgSend } from "@/lib/telegram";
 import { sendSms } from "@/lib/sms";
 import { countSmsSentToday } from "@/lib/queries";
 import type { NotifyOutcome } from "@/lib/types";
@@ -109,4 +109,29 @@ export function outcomeText(o: NotifyOutcome | undefined): string {
   if (o.status === "sent") return o.channel === "telegram" ? " Telegramga xabar yuborildi." : " SMS yuborildi.";
   if (o.status === "skipped") return ` Xabar yuborilmadi: ${o.detail ?? "o'tkazib yuborildi"}.`;
   return ` Xabar yuborilmadi: ${o.detail ?? "xatolik"}.`;
+}
+
+/** Xato yozilgan amal bekor qilinganda mijozga xabar (Telegram, bo'lmasa SMS). Mijoz ismi ishlatilmaydi. */
+export async function notifyCancel(
+  c: NotifyInput["customer"],
+  t: { txnId: string; type: "debt" | "pay"; amount: number; date: string; balanceAfter: number },
+): Promise<NotifyOutcome> {
+  const shop = env.shopName();
+  const what = t.type === "debt" ? "nasiya" : "to'lov";
+  const b = t.balanceAfter;
+  const bal = b < 0 ? `Qarzingiz: ${fmt(-b)} so'm` : b > 0 ? `Haqingiz: ${fmt(b)} so'm` : "Qarzingiz yo'q";
+  const when = `${fmtDate(t.date)} ${fmtTime(t.date)}`;
+  if (c.tg_chat_id) {
+    const body = `ℹ️ <b>${esc(shop)}</b>\n${when} dagi ${fmt(t.amount)} so'mlik ${what} xato yozilgan edi, bekor qilindi.\n${bal}`;
+    const r = await tgSend(c.tg_chat_id, body);
+    await logNotification({ customer_id: c.id, txn_id: t.txnId, channel: "telegram", to_address: String(c.tg_chat_id), body, status: r.ok ? "sent" : "failed", error: r.error });
+    if (r.ok) return { channel: "telegram", status: "sent" };
+  }
+  const phone = toE164(c.phone);
+  if (!phone) return { channel: "none", status: "skipped", detail: "Mijozda to'g'ri telefon raqami yo'q" };
+  const body = `${shop}: ${when} dagi ${fmt(t.amount)} so'mlik ${what} xato yozilgan edi, bekor qilindi. ${bal}`;
+  if (!configStatus().sms) return { channel: "sms", status: "skipped", detail: "SMS (Moizvonki) sozlanmagan" };
+  const r = await sendSms(phone, body);
+  await logNotification({ customer_id: c.id, txn_id: t.txnId, channel: "sms", to_address: phone, body, status: r.ok ? "sent" : "failed", error: r.error });
+  return r.ok ? { channel: "sms", status: "sent" } : { channel: "sms", status: "failed", detail: r.error };
 }

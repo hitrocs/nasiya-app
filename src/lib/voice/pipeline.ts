@@ -24,10 +24,11 @@ export async function recognizeText(text: string): Promise<RecognizeResult> {
 }
 
 /** Ovozni matnga aylantirib, keyin mijozni topadi. */
-export async function recognizeAudio(audio: Blob, ext: string): Promise<RecognizeResult> {
+export async function recognizeAudio(audio: Blob, ext: string, onHeard?: () => Promise<unknown>): Promise<RecognizeResult> {
   const customers = await listCustomers();
   const tr = await transcribe(audio, ext, keywordNames(customers.map((c) => c.name)));
   if (!tr.ok) return tr;
+  if (onHeard) await onHeard().catch(() => null);
   return { ok: true, ...match(tr.text, customers) };
 }
 

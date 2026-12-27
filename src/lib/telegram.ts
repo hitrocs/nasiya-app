@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/lib/env";
+import { db } from "@/lib/supabase";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -40,8 +41,28 @@ export function tgEdit(chatId: number, messageId: number, html: string, extra: R
   return tgCall("editMessageText", { chat_id: chatId, message_id: messageId, text: html, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
 }
 
-export function tgAnswer(callbackId: string, text?: string) {
-  return tgCall("answerCallbackQuery", { callback_query_id: callbackId, ...(text ? { text } : {}) });
+export function tgAnswer(callbackId: string, text?: string, alert = false) {
+  return tgCall("answerCallbackQuery", { callback_query_id: callbackId, ...(text ? { text, show_alert: alert } : {}) });
+}
+
+export function tgAction(chatId: number, action: "typing" | "record_voice" = "typing") {
+  return tgCall("sendChatAction", { chat_id: chatId, action });
+}
+
+export function tgDelete(chatId: number, messageId: number) {
+  return tgCall("deleteMessage", { chat_id: chatId, message_id: messageId });
+}
+
+// Admin chatidagi buyruqlar menyusi (mijozlar menyusi o'zgarmaydi)
+export const ADMIN_COMMANDS = [
+  { command: "bugun", description: "Bugungi nasiya va to'lovlar" },
+  { command: "qarz", description: "Mijoz qarzi: /qarz Ismoil" },
+  { command: "oxirgi", description: "Oxirgi 5 ta yozuv" },
+  { command: "yordam", description: "Qanday ishlatish" },
+];
+
+export function setAdminCommands(chatId: number) {
+  return tgCall("setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: chatId } });
 }
 
 /** Telegram'dagi faylni (ovozli xabar) yuklab oladi. */
@@ -98,6 +119,9 @@ export async function setupBot(appUrl: string): Promise<{ ok: boolean; steps: st
       { command: "tarix", description: "Oxirgi amallar" },
     ],
   });
+  // Telegrami ulangan adminlarga alohida buyruqlar menyusi
+  const { data: admins } = await db().from("app_users").select("tg_chat_id").eq("role", "admin").eq("active", true).not("tg_chat_id", "is", null);
+  for (const a of admins ?? []) await step("Admin menyusi", "setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: Number(a.tg_chat_id) } });
   await step("Nomi", "setMyName", { name: shop });
   await step("Qisqa tavsif", "setMyShortDescription", {
     short_description: `${shop} do'koni: nasiyangiz va to'lovlaringiz bir joyda.`,
