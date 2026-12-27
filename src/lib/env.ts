@@ -39,6 +39,13 @@ export const env = {
   mzDomain: () => read("MOIZVONKI_DOMAIN"),
   mzUser: () => read("MOIZVONKI_EMAIL"),
   mzKey: () => read("MOIZVONKI_API_KEY"),
+  // Ovozli kiritish (OpenAI). Kalit faqat Vercel sozlamalarida turadi, kodga yozilmaydi.
+  openaiKey: () => read("OPENAI_API_KEY"),
+  transcribeModel: () => read("OPENAI_TRANSCRIBE_MODEL") ?? "whisper-1",
+  voiceDailyLimit: () => {
+    const n = Number(read("VOICE_DAILY_LIMIT"));
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 300;
+  },
   smsDailyLimit: () => {
     const n = Number(read("SMS_DAILY_LIMIT"));
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 150;
@@ -51,5 +58,6 @@ export function configStatus() {
     login: (env.sessionSecret()?.length ?? 0) >= 32,
     telegram: !!(env.tgToken() && env.tgSecret()),
     sms: !!(env.mzDomain() && env.mzUser() && env.mzKey()),
+    voice: !!env.openaiKey(),
   };
 }

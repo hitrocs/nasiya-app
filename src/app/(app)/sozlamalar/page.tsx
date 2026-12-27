@@ -70,6 +70,7 @@ export default async function SettingsPage() {
         <Row ok={cfg.login} label="Kirish himoyasi" hint="SESSION_SECRET (kamida 32 belgi)" />
         <Row ok={cfg.telegram} label="Telegram bot" hint="TELEGRAM_BOT_TOKEN va TELEGRAM_WEBHOOK_SECRET" />
         <Row ok={cfg.sms} label="SMS (Moizvonki)" hint="MOIZVONKI_DOMAIN, MOIZVONKI_EMAIL va MOIZVONKI_API_KEY" />
+        <Row ok={cfg.voice} label="Ovozli kiritish" hint="OPENAI_API_KEY (Vercel sozlamalarida)" />
         {bot && (
           <p className="mt-2 text-sm text-slate-500">
             Mijozlar uchun bot: <b>@{bot.replace(/^@/, "")}</b>. Mijozga shu nomni ayting: botga kirib, «Raqamni yuborish» tugmasini bossa, ulanadi.

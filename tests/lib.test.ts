@@ -277,3 +277,48 @@ test("kassa: savdo = naqd + uzcard + humo + click, kun 0 dan", async () => {
   assert.equal(ymd(new Date("2026-12-05T20:00:00Z")), "2026-12-06"); // Toshkentda ertasi kun
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
 });
+
+import { parseUtterance, rankCustomers, decide, wordsToNumber, toLatin } from "../src/lib/voice/parse";
+
+test("ovoz: o'zbekcha sonlar", () => {
+  assert.equal(wordsToNumber(["ottiz", "ming"]), 30000);
+  assert.equal(wordsToNumber(["ikki", "yuz", "ellik", "ming"]), 250000);
+  assert.equal(wordsToNumber(["bir", "yarim", "million"]), 1500000);
+  assert.equal(wordsToNumber(["bir", "million", "ikki", "yuz", "ming"]), 1200000);
+});
+
+test("ovoz: gapni ajratish", () => {
+  const p = parseUtterance("Muhammadaziz ishchiga o'ttiz ming so'm yoz, non oldi");
+  assert.equal(p.amount, 30000);
+  assert.equal(p.type, "debt");
+  assert.equal(p.note, "non oldi");
+  assert.ok(p.worker);
+  assert.equal(parseUtterance("Ismoil 30 000 so'm to'ladi").amount, 30000);
+  assert.equal(parseUtterance("Ismoil 1,5 million to'ladi").type, "pay");
+  assert.equal(parseUtterance("Ismoil 1,5 million to'ladi").amount, 1500000);
+  const g = parseUtterance("Dilshodga qirq besh");
+  assert.equal(g.amount, 45000);
+  assert.ok(g.amountGuessed);
+  assert.equal(toLatin("ўттиз минг"), "o'ttiz ming");
+});
+
+test("ovoz: mijozni topish", () => {
+  const list = [
+    { id: "1", name: "M aziz ishchi" },
+    { id: "2", name: "Muxammad ali" },
+    { id: "3", name: "Ismoil ishchi" },
+    { id: "4", name: "Jasur mebel" },
+    { id: "5", name: "Jasur kia" },
+  ];
+  const pick = (t: string) => {
+    const p = parseUtterance(t);
+    return decide(rankCustomers(p.tokens, p.worker, list));
+  };
+  assert.equal(pick("Muhammadaziz ishchiga o'ttiz ming yoz").auto?.id, "1");
+  assert.equal(pick("Мухаммадазиз ишчига ўттиз минг").auto?.id, "1");
+  assert.equal(pick("Ismoil ishchiga ellik ming").auto?.id, "3");
+  assert.equal(pick("Jasur kiyaga yuz ming").auto?.id, "5");
+  const j = pick("Jasurga yuz ming");
+  assert.equal(j.auto, null);
+  assert.ok(j.choices.length >= 2);
+});
