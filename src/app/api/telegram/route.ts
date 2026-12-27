@@ -6,6 +6,7 @@ import { parseCustomerStartParam } from "@/lib/customer-link";
 import { cabinetInlineButton, cabinetUrl, esc, tgSend } from "@/lib/telegram";
 import { parseAdminLinkCode } from "@/lib/report";
 import type { CustomerRow } from "@/lib/types";
+import { adminByChat, handleAdminMessage, handleCallback, type TgCallback, type TgVoice } from "@/lib/tg-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ interface TgMessage {
   from?: { id: number; first_name?: string };
   text?: string;
   contact?: { phone_number: string; user_id?: number };
+  voice?: TgVoice;
+  audio?: TgVoice;
 }
 
 // Pastki klaviatura ishlatilmaydi. Kabinet chat menyusidagi tugma va xabar ostidagi tugma orqali ochiladi.
@@ -169,9 +172,15 @@ async function handle(msg: TgMessage) {
     if (!data?.length) return tgSend(chatId, "Admin hisobi topilmadi.");
     return tgSend(
       chatId,
-      `✅ <b>${esc(String(data[0].name || "Admin"))}</b>, kunlik hisobot shu chatga keladi: kun yopilganda (yopilmasa soat 23:30 da).`,
+      `✅ <b>${esc(String(data[0].name || "Admin"))}</b>, kunlik hisobot shu chatga keladi: kun yopilganda (yopilmasa soat 23:30 da).\n\n🎙 Endi shu yerga ovozli xabar yoki matn yuborib nasiya va to'lov yozishingiz mumkin. Masalan: «Ismoil ishchiga o'ttiz ming so'm yoz, non oldi».`,
       NO_KEYBOARD,
     );
+  }
+
+  // Admin: ovozli yoki oddiy xabar bilan nasiya/to'lov (buyruqlar pastdagi oddiy yo'ldan ketadi)
+  if (msg.voice || msg.audio || (text && !text.startsWith("/"))) {
+    const admin = await adminByChat(chatId);
+    if (admin && (await handleAdminMessage(chatId, admin, msg))) return;
   }
 
   // Do'kon bergan havola: /start c<ID>_<imzo>
@@ -213,7 +222,14 @@ export async function POST(req: Request) {
   const given = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
   if (!secret || !safeEqual(given, secret)) return new Response("forbidden", { status: 403 });
 
-  const update = (await req.json().catch(() => null)) as { message?: TgMessage } | null;
+  const update = (await req.json().catch(() => null)) as { message?: TgMessage; callback_query?: TgCallback } | null;
+  if (update?.callback_query) {
+    try {
+      await handleCallback(update.callback_query);
+    } catch (e) {
+      console.error("telegram callback", e);
+    }
+  }
   if (update?.message) {
     try {
       await handle(update.message);

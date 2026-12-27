@@ -12,8 +12,6 @@ import { STATUS, debtGate, type StatusKey } from "@/lib/status";
 import { fmt, isValidPhone, parseAmount } from "@/lib/format";
 import { newId } from "@/lib/id";
 import type { CustomerLite } from "@/lib/types";
-import { VoiceButton } from "@/components/voice-button";
-import type { VoiceResult } from "@/app/actions/voice";
 
 type Mode = "search" | "new";
 
@@ -72,30 +70,6 @@ export function TxnDialog({
   const [sellerError, setSellerError] = useState("");
   const sellerRef = useRef<HTMLDivElement>(null);
   const [limitWarn, setLimitWarn] = useState<{ limit: number; currentDebt: number; debtAfter: number } | null>(null);
-
-  // Ovozli kiritish: eshitilgan gap, bir nechta o'xshash mijoz, ogohlantirishlar
-  const [voice, setVoice] = useState<{ text: string; guessed: boolean; mismatch: boolean } | null>(null);
-  const [voiceChoices, setVoiceChoices] = useState<CustomerLite[]>([]);
-
-  function applyVoice(r: Extract<VoiceResult, { ok: true }>) {
-    setError("");
-    setVoice({ text: r.text, guessed: r.amountGuessed && r.amount > 0, mismatch: !!r.type && r.type !== type });
-    if (!fixedCustomer) {
-      setMode("search");
-      setFixPhone("");
-      setPhoneError("");
-      if (r.auto) {
-        setPicked(r.auto);
-        setVoiceChoices([]);
-      } else {
-        setPicked(null);
-        setVoiceChoices(r.choices);
-        setQ(r.choices.length ? "" : r.nameGuess);
-      }
-    }
-    if (r.amount > 0) setAmount(String(r.amount));
-    if (r.note) setNote((prev) => prev || r.note);
-  }
 
   const txnId = useRef(newId());
   const phoneRef = useRef<HTMLDivElement>(null);
@@ -301,21 +275,6 @@ export function TxnDialog({
           void submit();
         }}
       >
-        {/* ---- Ovoz bilan to'ldirish ---- */}
-        <div className="mb-4">
-          <VoiceButton onResult={applyVoice} onError={(m) => toast(m, "error")} />
-          {voice && (
-            <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              Eshitildi: «{voice.text}»
-              {voice.mismatch && (
-                <p className="mt-1 font-semibold text-accent-800">
-                  Gapda {isDebt ? "to'lov" : "nasiya"} deyildi, lekin bu {isDebt ? "Nasiya" : "To'lov"} oynasi. Tekshiring.
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
         {/* ---- Mijoz ---- */}
         <div className="mb-4">
           <span className="mb-1.5 block text-sm font-medium text-slate-600">Mijoz</span>
@@ -355,36 +314,6 @@ export function TxnDialog({
                   {picked.status === "mashennik" ? "Mashennik: bu mijozga nasiya berilmaydi" : "Bu mijozga nasiya berish to'xtatilgan"}
                 </div>
               )}
-            </div>
-          ) : mode === "search" && voiceChoices.length > 0 ? (
-            <div>
-              <p className="mb-2 text-sm font-semibold text-slate-800">Qaysi biri?</p>
-              <div className="overflow-hidden rounded-2xl border border-accent-200">
-                {voiceChoices.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setPicked(c);
-                      setVoiceChoices([]);
-                    }}
-                    className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-0 active:bg-slate-50 sm:hover:bg-slate-50"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-slate-900">{c.name}</span>
-                      <span className="block text-xs text-slate-400">{c.phone || "Telefon yo'q"}</span>
-                    </span>
-                    <span
-                      className={`tabular shrink-0 text-sm font-semibold ${c.balance < 0 ? "text-debt-600" : c.balance > 0 ? "text-brand-600" : "text-slate-300"}`}
-                    >
-                      {c.balance < 0 ? "−" + fmt(-c.balance) : c.balance > 0 ? "+" + fmt(c.balance) : "0"}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <button type="button" onClick={() => setVoiceChoices([])} className="mt-2 text-sm font-medium text-slate-500 underline">
-                Boshqa mijozni qidirish
-              </button>
             </div>
           ) : mode === "search" ? (
             <div>
@@ -516,7 +445,6 @@ export function TxnDialog({
 
         <Field label={isDebt ? "Nasiya summasi" : "To'lov summasi"}>
           <AmountInput value={amount} onChange={setAmount} />
-          {voice?.guessed && <span className="mt-1 block text-xs font-medium text-accent-800">«Ming» eshitilmadi, summani tekshiring.</span>}
         </Field>
 
         <Field label="Izoh">

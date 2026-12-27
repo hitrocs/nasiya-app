@@ -36,6 +36,31 @@ export function tgSend(chatId: number, html: string, extra: Record<string, unkno
   return tgCall("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
 }
 
+export function tgEdit(chatId: number, messageId: number, html: string, extra: Record<string, unknown> = {}) {
+  return tgCall("editMessageText", { chat_id: chatId, message_id: messageId, text: html, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
+}
+
+export function tgAnswer(callbackId: string, text?: string) {
+  return tgCall("answerCallbackQuery", { callback_query_id: callbackId, ...(text ? { text } : {}) });
+}
+
+/** Telegram'dagi faylni (ovozli xabar) yuklab oladi. */
+export async function tgDownload(fileId: string, maxBytes = 2_000_000): Promise<Blob | null> {
+  const token = env.tgToken();
+  if (!token) return null;
+  const r = await tgCall("getFile", { file_id: fileId });
+  const path = (r.result as { file_path?: string; file_size?: number } | undefined)?.file_path;
+  const size = (r.result as { file_size?: number } | undefined)?.file_size ?? 0;
+  if (!r.ok || !path || size > maxBytes) return null;
+  try {
+    const res = await fetch(`https://api.telegram.org/file/bot${token}/${path}`, { signal: AbortSignal.timeout(15_000), cache: "no-store" });
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  }
+}
+
 // Kabinetni ochadigan tugmalar (faqat shaxsiy chatda ishlaydi)
 export function cabinetUrl(tab?: "nasiya" | "aksiya" | "profil"): string | null {
   const base = env.appUrl();
@@ -60,7 +85,7 @@ export async function setupBot(appUrl: string): Promise<{ ok: boolean; steps: st
   await step("Webhook", "setWebhook", {
     url: `${appUrl}/api/telegram`,
     secret_token: env.tgSecret(),
-    allowed_updates: ["message"],
+    allowed_updates: ["message", "callback_query"], // tugmalar: admin ovozli nasiyani tasdiqlaydi
     drop_pending_updates: true,
   });
   await step("Kabinet tugmasi", "setChatMenuButton", {

@@ -77,7 +77,7 @@ export async function transcribe(input: Blob, ext: string, names: string[]): Pro
   const key = env.openaiKey();
   if (!key) return { ok: false, error: "Ovozli kiritish hali ulanmagan (OPENAI_API_KEY qo'shilmagan)." };
 
-  const mime = ext === "m4a" ? "audio/mp4" : ext === "ogg" ? "audio/ogg" : ext === "wav" ? "audio/wav" : "audio/webm";
+  const mime = ext === "m4a" ? "audio/mp4" : ext === "ogg" ? "audio/ogg" : ext === "wav" ? "audio/wav" : ext === "mp3" ? "audio/mpeg" : "audio/webm";
   const audio = new Blob([await input.arrayBuffer()], { type: mime });
   const filename = `ovoz.${ext}`;
 
