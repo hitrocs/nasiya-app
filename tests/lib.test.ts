@@ -300,6 +300,11 @@ test("ovoz: gapni ajratish", () => {
   assert.equal(g.amount, 45000);
   assert.ok(g.amountGuessed);
   assert.equal(toLatin("ўттиз минг"), "o'ttiz ming");
+  // turkcha yozilib qolsa ham
+  const t = parseUtterance("Muhammedaziz işçiye otuz bin som yaz, ekmek aldı");
+  assert.equal(t.amount, 30000);
+  assert.equal(t.type, "debt");
+  assert.ok(t.worker);
 });
 
 test("ovoz: mijozni topish", () => {

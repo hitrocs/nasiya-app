@@ -24,7 +24,8 @@ export function toLatin(s: string): string {
 export function norm(s: string): string {
   return toLatin(s)
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "") // ò, ĝ kabi belgilar
+    .replace(/[\u0300-\u036f]/g, "") // ò, ĝ, ş, ü kabi belgilar
+    .replace(/ı/g, "i") // turkcha nuqtasiz i
     .toLowerCase()
     .replace(/[ʻʼ‘’`´'"]/g, "")
     .replace(/[^a-z0-9\s]/g, " ")
@@ -38,8 +39,11 @@ const UNITS: Record<string, number> = {
   bir: 1, ikki: 2, ikk: 2, uch: 3, tort: 4, besh: 5, bes: 5, olti: 6, yetti: 7, etti: 7, sakkiz: 8, toqqiz: 9, toqiz: 9,
   on: 10, yigirma: 20, ottiz: 30, otiz: 30, qirq: 40, kirk: 40, ellik: 50, elik: 50, oltmish: 60, oltmush: 60,
   yetmish: 70, etmish: 70, sakson: 80, saksen: 80, toqson: 90, toksan: 90, nol: 0,
+  // Model ba'zan o'zbekchani turkcha yozib yuboradi: "otuz bin" = o'ttiz ming
+  iki: 2, uc: 3, dort: 4, alti: 6, yedi: 7, sekiz: 8, dokuz: 9, yirmi: 20, otuz: 30, elli: 50,
+  altmis: 60, yetmis: 70, seksen: 80, doksan: 90,
 };
-const MULT: Record<string, number> = { yuz: 100, ming: 1000, million: 1_000_000, mln: 1_000_000, milion: 1_000_000, milliard: 1_000_000_000 };
+const MULT: Record<string, number> = { yuz: 100, ming: 1000, bin: 1000, milyon: 1_000_000, million: 1_000_000, mln: 1_000_000, milion: 1_000_000, milliard: 1_000_000_000 };
 
 /** "mingga", "minglik", "ottizta" kabi qo'shimchalarni olib tashlab, son so'zini topadi. */
 function numWord(tok: string): { kind: "unit" | "mult" | "half"; v: number } | null {
@@ -89,11 +93,12 @@ function isNumToken(tok: string): boolean {
 
 // ---------- Gapni tahlil qilish ----------
 
-const PAY_WORDS = ["tolov", "toladi", "tolab", "toladim", "tolayapti", "berdi", "qaytardi", "uzdi", "olib keldi", "kiritdi"];
-const DEBT_WORDS = ["nasiya", "nasiyaga", "qarz", "qarzga", "yoz", "yozing", "yozib", "yozip", "yozvor", "yozvoring"];
+const PAY_WORDS = ["tolov", "toladi", "tolab", "toladim", "tolayapti", "berdi", "qaytardi", "uzdi", "olib keldi", "kiritdi", "odedi", "odeme"];
+const DEBT_WORDS = ["nasiya", "nasiyaga", "qarz", "qarzga", "yoz", "yozing", "yozib", "yozip", "yozvor", "yozvoring", "yaz", "borc", "veresiye"];
 const FILLER = new Set([
   "som", "sum", "sumlik", "somlik", "somga", "yoz", "yozing", "yozib", "yozip", "qoy", "qoying", "yozvor", "yozvoring",
   "nasiya", "nasiyaga", "qarz", "qarzga", "tolov", "toladi", "tolab", "qildi", "qilib", "endi",
+  "lira", "tl", "sum", "yaz", "odedi", "isci", "iscige", "iscinin",
 ]);
 const TITLE_WORDS = new Set(["aka", "opa", "ishchi", "uka", "ota", "ona", "xola", "amaki", "domla", "brat", "kelin", "aya"]);
 
@@ -142,7 +147,7 @@ export function parseUtterance(text: string): Parsed {
   const pay = PAY_WORDS.some((w) => new RegExp(`\\b${w}\\b`).test(lowAll));
   const debt = DEBT_WORDS.some((w) => new RegExp(`\\b${w}\\b`).test(lowAll));
   const type: Parsed["type"] = pay && !debt ? "pay" : debt && !pay ? "debt" : null;
-  const worker = normed.some((w) => w.startsWith("ishchi"));
+  const worker = normed.some((w) => w.startsWith("ishchi") || w.startsWith("isci"));
 
   // Summadan oldingi so'zlar odatda ism, keyingilari izoh
   const nameIdx: number[] = [];
@@ -164,6 +169,7 @@ export function parseUtterance(text: string): Parsed {
 
 /** "Muhammadazizga", "Ismoilning", "akaga" -> asosiy so'z. */
 export function stripSuffix(w: string): string {
+  if (w.startsWith("isci")) return "ishchi"; // turkcha "işçi"
   return w.replace(/(larga|lardan|larning|ning|niki|dan|ga|ka|qa|ni|lar)$/, "") || w;
 }
 
@@ -259,4 +265,19 @@ export function decide<T>(ranked: Scored<T>[]): { auto: T | null; choices: T[] }
   const [top, second] = good;
   if (top.score >= 0.92 && (!second || top.score - second.score >= 0.1)) return { auto: top.item, choices: [] };
   return { auto: null, choices: good.slice(0, 3).map((r) => r.item) };
+}
+
+/** Modelga beriladigan ismlar ro'yxati: "M aziz ishchi" -> "Muhammadaziz". Ishchilar oldinda. */
+export function keywordNames(names: string[], max = 80): string[] {
+  const out = new Map<string, number>();
+  for (const n of names) {
+    const raw = norm(n).split(" ").filter(Boolean);
+    let first = raw[0] ?? "";
+    if ((first === "m" || first === "muh" || first === "mux") && raw[1]) first = "muhammad" + raw[1];
+    if (first.length < 3 || TITLE_WORDS.has(first) || /\d/.test(first)) continue;
+    const word = first.charAt(0).toUpperCase() + first.slice(1);
+    const w = n.toLowerCase().includes("ishchi") ? 2 : 1;
+    out.set(word, Math.max(out.get(word) ?? 0, w));
+  }
+  return [...out.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([w]) => w);
 }

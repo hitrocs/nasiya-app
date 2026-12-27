@@ -41,7 +41,7 @@ export const env = {
   mzKey: () => read("MOIZVONKI_API_KEY"),
   // Ovozli kiritish (OpenAI). Kalit faqat Vercel sozlamalarida turadi, kodga yozilmaydi.
   openaiKey: () => read("OPENAI_API_KEY"),
-  transcribeModel: () => read("OPENAI_TRANSCRIBE_MODEL") ?? "whisper-1",
+  transcribeModel: () => read("OPENAI_TRANSCRIBE_MODEL") ?? "gpt-transcribe",
   voiceDailyLimit: () => {
     const n = Number(read("VOICE_DAILY_LIMIT"));
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 300;

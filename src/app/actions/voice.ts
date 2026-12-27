@@ -5,7 +5,7 @@ import { configStatus, env } from "@/lib/env";
 import { listCustomers } from "@/lib/queries";
 import { customerStatus } from "@/lib/status";
 import { transcribe } from "@/lib/voice/transcribe";
-import { decide, parseUtterance, rankCustomers } from "@/lib/voice/parse";
+import { decide, keywordNames, parseUtterance, rankCustomers } from "@/lib/voice/parse";
 import type { CustomerLite } from "@/lib/types";
 
 export type VoiceResult =
@@ -51,11 +51,11 @@ export async function parseVoiceEntry(form: FormData): Promise<VoiceResult> {
 
   const type = (file as Blob & { type?: string }).type || "";
   const ext = type.includes("mp4") || type.includes("m4a") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
-  const tr = await transcribe(file, ext);
+  const customers = await listCustomers();
+  const tr = await transcribe(file, ext, keywordNames(customers.map((c) => c.name)));
   if (!tr.ok) return tr;
 
   const p = parseUtterance(tr.text);
-  const customers = await listCustomers();
   const ranked = rankCustomers(p.tokens, p.worker, customers);
   const { auto, choices } = decide(ranked);
   const lite = (c: (typeof customers)[number]): CustomerLite => ({
